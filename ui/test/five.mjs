@@ -1,6 +1,6 @@
 // What 1.1 added: a page dragged into text, Tab between cards, unused files, news of a new version, and the locked backup with earlier versions.
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { start, cleanup, pages, dir } from './app.mjs'
 const disk = mkdtempSync(join(tmpdir(), 'kashkool-disk-')), PORT = +process.env.PORT || 9377, J = JSON.stringify
 const put = o => { mkdirSync(join(dir, 'pages'), { recursive: true }); writeFileSync(join(dir, 'pages', o.id + '.json'), J({ parent: null, order: 1, created: 1e12, updated: 1.7e12, ...o })) }
+const half2 = join(mkdtempSync(join(tmpdir(), 'kashkool-half-')), 'Kashkool backup (half)')
 const para = t => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: t }] }] })
 const hex = c => c.repeat(32) + '.png', img = c => 'https://assets.kashkool.example/' + hex(c), asset = c => join(dir, 'assets', hex(c))
 const ver = (d, id, at, body) => { mkdirSync(join(d, id), { recursive: true }); writeFileSync(join(d, id, at + '.json.gz'), gzipSync(J({ id, type: 'doc', title: 'قديم', updated: at, body }))) }
@@ -52,7 +53,7 @@ await ok('Tab goes card by card as one reads, shows the far one, and leaves at t
 })
 await ok('unused files: only what nothing names; a damaged version stops it', async () => {
   const bad = join(dir, 'versions', 'docbbb'); mkdirSync(bad, { recursive: true }); writeFileSync(join(bad, '5.json.gz'), 'تالف'); await setting('احذف الملفات'); await p.waitForSelector('.toast:has-text("فلم يُحذف شيء")'); rmSync(bad, { recursive: true })
-  await setting('احذف الملفات'); await p.waitForSelector('.toast:has-text("3.0")'); await shot('5-unused'); assert.equal(readdirSync(join(dir, 'assets')).length, 5)
+  await go('لوحتي'); await p.evaluate(src => { const dt = new DataTransfer(); dt.setData('text/html', src); document.body.dispatchEvent(new ClipboardEvent('copy', { clipboardData: dt, bubbles: true })) }, img('d')); await setting('احذف الملفات'); await p.waitForSelector('.toast:has-text("1.5")'); await p.evaluate(() => { delete localStorage.copied }); await setting('احذف الملفات'); await p.waitForSelector('.toast:has-text("3.0")'); await shot('5-unused'); assert.equal(readdirSync(join(dir, 'assets')).length, 5)
   await p.click('.toast button'); await p.waitForSelector('.toast:has-text("المساحة التي رجعت")'); assert.deepEqual(readdirSync(join(dir, 'assets')), ['a', 'b', 'c'].map(hex)); await setting('احذف الملفات'); await p.waitForSelector('.toast:has-text("لا توجد ملفات")')
 })
 const box = () => join(disk, readdirSync(disk)[0]), all = d => readdirSync(d, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => join(f.parentPath, f.name))
@@ -71,6 +72,16 @@ await ok('a password set while a copy runs is not lost; a cut picture here never
   const r = await p.evaluate(async () => { const wv = window.chrome.webview, ask = (id, o) => new Promise(r => { const f = e => { if (e.data.id === id) { wv.removeEventListener('message', f); r(e.data) } }; wv.addEventListener('message', f); wv.postMessage({ id, op: 'backup', ...o }) }); const [, w] = await Promise.all([ask(90001, { now: 1 }), ask(90002, { word: 'كلمة سر طويلة' })]); return [w.ok, (await ask(90003, { now: 1 })).data] })
   assert(r[0] && r[1].locked && r[1].at, J(r)); assert(readFileSync(join(dir, 'backup.json'), 'utf8').includes('"Lock":"')); assert.equal(readFileSync(there).length, size); writeFileSync(asset('c'), mine)
 })
+await ok('the password is changed, also after a change that was cut short, and the old one opens nothing', async () => {
+  const f0 = all(box()).filter(x => x.endsWith('.lock')), was = Object.fromEntries(f0.map(x => [x, readFileSync(x)]))
+  await openB(); const change = async w => { await p.click('.backup button:has-text("غيّر كلمة السر")'); await p.locator('.word input').nth(0).fill(w); await p.locator('.word input').nth(1).fill(w); await k.press('Enter'); await p.waitForSelector('.backup p:has-text("النسخة مقفلة")', { timeout: 30000 }); await idle() }
+  await change('كلمة ثانية هنا'); const change1 = f0.map(x => readFileSync(x)); const salt = b => b.subarray(8, 24).toString('hex'), one = new Set(change1.map(salt)); assert.equal(one.size, 1); assert(!one.has(salt(was[f0[0]]))); assert(!existsSync(join(box(), 'change.lock')))
+  // The disk goes away in the middle: the new password is noted, the files are not yet locked again.
+  const r = await p.evaluate(() => new Promise(r => { const wv = window.chrome.webview, f = e => { if (e.data.id === 91001) { wv.removeEventListener('message', f); r(e.data.ok) } }; wv.addEventListener('message', f); wv.postMessage({ id: 91001, op: 'backup', word: 'كلمة سر طويلة', change: 1 }) })); assert(r); cpSync(box(), half2, { recursive: true }); assert(existsSync(join(half2, 'change.lock')), 'the copy was made too late to show the middle of a change')
+  const zips = f0.filter(x => /zip/.test(x)); assert(existsSync(join(box(), 'change.lock')) || new Set(all(box()).filter(x => x.endsWith('.lock')).map(x => salt(readFileSync(x)))).size === 1)
+  await k.press('Escape'); await openB(); await p.click('.backup .pri:has-text("احفظ الآن")'); await p.waitForSelector('.backup p:has-text("النسخة مقفلة")', { timeout: 30000 }); await idle()
+  assert(!existsSync(join(box(), 'change.lock'))); assert.equal(new Set(all(box()).filter(x => x.endsWith('.lock')).map(x => salt(readFileSync(x)))).size, 1); assert(!all(box()).some(x => x.endsWith('.tmp'))); assert(zips.length > 1); await shot('5-change'); await k.press('Escape')
+})
 await ok('it goes on by itself while locked, after a restart, and copies nothing twice', async () => {
   await restart(1); const f = all(box()).filter(x => x.includes('assets')), t = readFileSync(f[0]); await go('المسحوبة'); await p.click('.prose .ProseMirror'); await k.press('Control+End'); await k.type(' زيادة'); const day = all(box()).filter(x => /zip/.test(x)).sort().at(-1), z = readFileSync(day)
   await until(() => !readFileSync(day).equals(z)); assert(readFileSync(f[0]).equals(t), 'locked again for nothing'); assert(all(box()).every(x => x.endsWith('.lock') || x.endsWith('.jpg')))
@@ -87,5 +98,11 @@ await ok('the locked place chosen on the new computer asks once, then goes on', 
   await openB(); await p.click('.backup .pri'); await p.waitForSelector('.backup .warn:has-text("هذا المكان مقفل")'); await idle(); await shot('5-shut'); const f = all(box()).length; await wait(2500); assert.equal(all(box()).length, f)
   await p.fill('.word input', 'خطأ'); await k.press('Enter'); await p.waitForSelector('.warn:has-text("غير صحيحة")', { timeout: 15000 }); await p.fill('.word input', 'كلمة سر طويلة'); await k.press('Enter'); await p.waitForSelector('.backup p:has-text("آخر نسخة")', { timeout: 15000 }); assert(all(box()).every(x => x.endsWith('.lock') || x.endsWith('.jpg')))
 })
-console.log(n, 'of 10 passed   page errors:', [...errors, ...a.errors])
-await a.stop(); cleanup(); rmSync(disk, { recursive: true, force: true }); process.exit()
+await ok('a place left in the middle of a change opens with the new password, whole', async () => {
+  errors.push(...a.errors); await a.stop(); for (const d of ['pages', 'assets', 'versions', 'backups', 'backup.json']) rmSync(join(dir, d), { recursive: true, force: true })
+  a = await start(PORT + 3); p = a.page; k = p.keyboard; await wait(500); place(half2); await openB(); await p.click('.backup button:has-text("ابحث في مكان آخر")'); await p.click('.days button:has-text("(half)") >> nth=0'); await p.waitForSelector('.warn:has-text("هذه النسخة مقفلة")')
+  await p.fill('.word input', 'كلمة ثانية هنا'); await k.press('Enter'); await p.waitForSelector('.warn:has-text("غير صحيحة")', { timeout: 15000 }); await p.fill('.word input', 'كلمة سر طويلة'); await k.press('Enter'); await p.waitForSelector('.toast:has-text("صفحات عادت")', { timeout: 15000 })
+  assert.equal((await p.textContent('.toast')).includes('تعذّرت'), false); assert(page('docbbb')); assert.equal(readdirSync(join(dir, 'assets')).length, 3); assert(existsSync(join(dir, 'versions', 'docaaa', '1600000000000.json.gz')))
+})
+console.log(n, 'of 12 passed   page errors:', [...errors, ...a.errors])
+await a.stop(); cleanup(); for (const d of [disk, join(half2, '..')]) rmSync(d, { recursive: true, force: true }); process.exit()

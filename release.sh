@@ -21,7 +21,7 @@ with zipfile.ZipFile('release/Kashkool.zip', 'w', zipfile.ZIP_DEFLATED) as z:
     z.writestr('Kashkool/Licenses.txt', crlf(line.join(parts)))
 skip = {'node_modules', 'dist', 'bin', 'obj'}
 with zipfile.ZipFile('release/Kashkool-source.zip', 'w', zipfile.ZIP_DEFLATED) as z:
-    for f in ['.gitignore', 'LICENSE', 'README.md', 'README.txt', 'release.sh', 'المراجع.md']: z.write(f, 'kashkool/' + f)
+    for f in ['.gitignore', 'LICENSE', 'README.md', 'README.txt', 'release.sh', 'REFERENCES.md']: z.write(f, 'kashkool/' + f)
     for top in ('host', 'ui'):
         for d, ds, fs in os.walk(top):
             ds[:] = [x for x in ds if x not in skip]

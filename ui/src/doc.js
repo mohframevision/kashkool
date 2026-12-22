@@ -1,7 +1,7 @@
 import { NodeSelection } from '@tiptap/pm/state'
 import { ArrowDown, ArrowUp, Copy, GripVertical, Plus, Replace, Trash2 } from 'lucide'
 import { T, h, icon, menu } from './util.js'
-import { TURN, blockHere, copyBlock, createEditor, focusAt, moveBlock, relink } from './editor.js'
+import { TURN, blockHere, copyBlock, createEditor, focusAt, moveBlock, relink, endLists } from './editor.js'
 import { pageIcon } from './icons.js'
 import { backlinks, pages, save, says, titleOf, treeChanged } from './store.js'
 
@@ -71,7 +71,7 @@ export function writer(host, { content, page, onChange, onLate, placeholder }) {
     { icon: ArrowDown, label: T('إلى أسفل', 'Move down'), hint: 'Ctrl Shift ↓', run: () => moveBlock(ed, { pos, node }, 1) },
     { icon: Copy, label: T('كرّر', 'Duplicate'), hint: 'Ctrl D', run: () => copyBlock(ed, { pos, node }) },
     '-',
-    { icon: Trash2, label: T('احذف', 'Delete'), danger: true, run: () => { view.dispatch(view.state.tr.delete(pos, pos + node.nodeSize)); view.focus() } },
+    { icon: Trash2, label: T('احذف', 'Delete'), danger: true, run: () => { view.dispatch(view.state.tr.deleteRange(pos, pos + node.nodeSize)); view.focus() } },
   ])
   grip.onclick = withBlock((pos, n) => blockMenu(grip, pos, n))
   dom.addEventListener('keydown', e => {
@@ -130,7 +130,7 @@ export function mountDoc(root, p, open, onLate) {
     },
     destroy() {
       if (!pages.has(p.id)) return ed.destroy() // deleted, or a look at an earlier version
-      ed.view.dom.blur()
+      endLists(ed); ed.view.dom.blur()
       kept.set(p.id, { ed, body: ed.saw })
       if (kept.size > 4) { const [id, k] = kept.entries().next().value; kept.delete(id); k.ed.destroy() }
     },

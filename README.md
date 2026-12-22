@@ -21,14 +21,14 @@
 - **الكود** كتبه Claude، وهو أداة ذكاء اصطناعي، بقرارات صاحب توريلو وتجربته.
 - **الفحص:** برنامج يفتح كشكول الحقيقي ويضغط أزراره ويقرأ ما حُفظ على القرص، وآخر يضغط عشوائياً آلاف المرات ثم يتأكد أن شيئاً لم يتلف.
 
-المراجع التي أُخذت منها قواعد الاستعمال والحركة في ملف `المراجع.md`.
+المراجع التي أُخذت منها قواعد الاستعمال والحركة في ملف `REFERENCES.md`.
 
 ## الأخطاء والنواقص المعروفة
 
 - جُرّب على ويندوز 11 فقط، ونتوقع أن يعمل على ويندوز 10.
 - على ويندوز فقط. لا يوجد تطبيق هاتف، ولا مزامنة بين الأجهزة، ولا مشاركة مع الآخرين.
 - يخبرك بالنسخة الجديدة، ولا ينزّلها وحده.
-- الملفات على جهازك غير مشفّرة. النسخة الاحتياطية يمكن قفلها بكلمة سر، وإن نسيتها فلا طريقة لفتحها، ولا يمكن تغييرها في المكان نفسه.
+- الملفات على جهازك غير مشفّرة. النسخة الاحتياطية يمكن قفلها بكلمة سر، وإن نسيتها فلا طريقة لفتحها. ويمكن تغييرها من الإعدادات.
 - بعض صيغ الفيديو والصوت لا تعمل داخل اللوحة، فتُفتح ببرنامجها.
 - بطاقة الخريطة وعنوان الرابط يحتاجان إنترنت عند الإضافة.
 
@@ -70,7 +70,7 @@ Windows may show a blue warning because the app is not signed with a paid certif
 - Tested on Windows 11 only; Windows 10 should work.
 - Windows only. No phone app, no sync between devices, no sharing.
 - It tells you about a new version but does not download it by itself.
-- Files on your computer are not encrypted. A backup can be locked with a password; if you forget it, nothing can open it, and it cannot be changed in the same place.
+- Files on your computer are not encrypted. A backup can be locked with a password; if you forget it, nothing can open it. You can change it in the settings.
 - Some video and audio formats do not play on a board; they open in their own app.
 - A map card and a link's title need the internet when you add them.
 

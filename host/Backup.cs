@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 
 /// The full copy in a second place: one zip of all pages per day, and every picture, file and earlier version beside them.
 /// With a password everything there is locked, its names ending in .lock.
+/// While a password is being changed, change.lock there holds the old key, locked with the new password.
 /// Nothing in it is ever overwritten by something older, and a file removed here stays there.
 static partial class Backup
 {
@@ -14,6 +15,7 @@ static partial class Backup
     record Info(string Folder, long At, long Since, int Missed, string? Lock = null);
     static Seal.Key? key;
     const string Locked = ".lock";
+    static string ChangeOf(string folder) => Path.Combine(folder, "change.lock");
     static string StatePath => Path.Combine(Store.Root, "backup.json");
     static Info? info;
     static string[] offers = [];
@@ -33,7 +35,7 @@ static partial class Backup
     {
         if (!Directory.Exists(folder)) return null;
         var files = Path.Combine(folder, "assets");
-        return Days(folder).Where(f => f.EndsWith(Locked)).Concat(Directory.Exists(files) ? Directory.EnumerateFiles(files, "*" + Locked) : []).FirstOrDefault(f =>
+        return Days(folder).Where(f => f.EndsWith(Locked)).Prepend(ChangeOf(folder)).Where(File.Exists).Concat(Directory.Exists(files) ? Directory.EnumerateFiles(files, "*" + Locked) : []).FirstOrDefault(f =>
         {
             try { return Seal.SaltOf(f) is not null; } catch (Exception e) when (e is InvalidDataException or EndOfStreamException) { return false; } // a damaged one decides nothing
         });
@@ -44,15 +46,61 @@ static partial class Backup
         try { return AnyLock(i.Folder) is { } f && !(key is { } k && Seal.SaltOf(f).AsSpan().SequenceEqual(k.Salt)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return true; }
     }
-    /// Sets the password of the place, or opens a place that has one.
-    public static void Password(string word)
+    /// All keys of a place: the one of its password and, in the middle of a change, the old one.
+    static Seal.Key[] Ring(string folder, Seal.Key k)
+    {
+        if (!File.Exists(ChangeOf(folder)) || !Seal.SaltOf(ChangeOf(folder)).AsSpan().SequenceEqual(k.Salt)) return [k];
+        using var a = File.OpenRead(ChangeOf(folder));
+        using var m = new MemoryStream();
+        Seal.Open(a, m, [k]);
+        var b = m.ToArray();
+        // Several changes in a row, none of them finished, leave several old keys.
+        return [k, .. b.Chunk(48).Select(o => new Seal.Key(o[..16], o[16..]))];
+    }
+    static void Rekey(string folder, Seal.Key k, Action<int, int> progress)
+    {
+        var ring = Ring(folder, k);
+        if (ring.Length == 1) return;
+        var all = Ours(folder).Where(f => f.EndsWith(Locked)).ToArray();
+        for (var n = 0; n < all.Length; n++)
+        {
+            progress(n, all.Length);
+            try
+            {
+                if (Seal.SaltOf(all[n]).AsSpan().SequenceEqual(k.Salt)) continue;
+                var tmp = all[n] + ".new.tmp";
+                using (var a = File.OpenRead(all[n]))
+                using (var b = File.Create(tmp)) { Seal.Relock(a, b, ring, k); b.Flush(true); }
+                if (!Whole(tmp, k)) throw new IOException("not locked again: " + all[n]);
+                File.Move(tmp, all[n], true);
+            }
+            catch (Exception e) when (e is CryptographicException or InvalidDataException or EndOfStreamException) { File.Delete(all[n] + ".new.tmp"); } // damaged: no password opens it
+        }
+        File.Delete(ChangeOf(folder));
+    }
+    /// Sets the password of the place, or opens a place that has one. `change` puts a new one in place of the one this computer knows.
+    public static void Password(string word, bool change)
     {
         try { busy?.Wait(); } catch (AggregateException) { } // a copy already on its way would finish without the lock
         var i = info ?? throw new InvalidOperationException("no place");
         if (!Directory.Exists(i.Folder)) throw new DirectoryNotFoundException(i.Folder);
+        if (change && key is { } old && !Shut(i))
+        {
+            var fresh = Seal.Derive(word);
+            var tmp = ChangeOf(i.Folder) + ".tmp";
+            using (var b = File.Create(tmp)) { Seal.Lock(new MemoryStream([.. Ring(i.Folder, old).SelectMany(o => (byte[])[.. o.Salt, .. o.Bytes])]), b, fresh); b.Flush(true); }
+            if (!Whole(tmp, fresh)) throw new IOException("the change could not be written");
+            File.Move(tmp, ChangeOf(i.Folder), true);
+            Know(i, fresh);
+            return;
+        }
         var there = AnyLock(i.Folder);
         var k = Seal.Derive(word, there is null ? null : Seal.SaltOf(there));
         if (there is not null && !Seal.Opens(there, k)) throw new ArgumentException("password");
+        Know(i, k);
+    }
+    static void Know(Info i, Seal.Key k)
+    {
         key = k;
         Keep(i with { At = 0, Lock = Convert.ToBase64String(ProtectedData.Protect([.. k.Salt, .. k.Bytes], null, DataProtectionScope.CurrentUser)) });
     }
@@ -105,6 +153,7 @@ static partial class Backup
         try
         {
             await queue(() => Store.ZipPages(pack));
+            if (k is not null) Rekey(i.Folder, k, progress);
             if (k is not null) LockRest(i.Folder, k, progress);
             // Files first: a page in the copy never points to a picture that is not there yet.
             var missed = CopyMissing(Store.Assets, Path.Combine(i.Folder, "assets"), null, k, progress);
@@ -125,7 +174,7 @@ static partial class Backup
     }
 
     /// Copies one file, opening it with `open` or locking it with `shut` on the way. The name appears only when the file is whole.
-    static void Put(string from, string to, Seal.Key? open, Seal.Key? shut)
+    static void Put(string from, string to, Seal.Key[]? open, Seal.Key? shut)
     {
         var tmp = to + ".tmp";
         try
@@ -145,17 +194,23 @@ static partial class Backup
 
     static bool Whole(string file, Seal.Key k)
     {
-        try { using var f = File.OpenRead(file); Seal.Open(f, Stream.Null, k); return true; }
+        try { using var f = File.OpenRead(file); Seal.Open(f, Stream.Null, [k]); return true; }
         catch (Exception e) when (e is FileNotFoundException or EndOfStreamException or CryptographicException or InvalidDataException) { return false; }
+    }
+
+    /// Kashkool's own files in the place, and nothing else that may lie there. Half copies, left by a disk that was pulled out, are removed on the way.
+    static string[] Ours(string folder)
+    {
+        static bool Mine(string f) => Path.GetFileName(f) is var n && (n.EndsWith(Locked) ? n[..^Locked.Length] : n) is var m && (DayRx().IsMatch(m) || Store.AssetRx().IsMatch(m) || Store.VersionTime(m) > 0);
+        var all = Directory.EnumerateFiles(folder).Concat(new[] { "assets", "versions" }.Select(d => Path.Combine(folder, d)).Where(Directory.Exists).SelectMany(d => Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories))).ToArray();
+        foreach (var f in all) if (f.EndsWith(".tmp") && Mine(f.EndsWith(".new.tmp") ? f[..^8] : f[..^4])) File.Delete(f);
+        return [.. all.Where(Mine)];
     }
 
     /// What was copied before there was a password is locked too. The open one goes only after the locked one has been read back.
     static void LockRest(string folder, Seal.Key k, Action<int, int> progress)
     {
-        static bool Ours(string f) => Path.GetFileName(f) is var n && (DayRx().IsMatch(n) || Store.AssetRx().IsMatch(n) || Store.VersionTime(n) > 0);
-        var all = Directory.EnumerateFiles(folder).Concat(new[] { "assets", "versions" }.Select(d => Path.Combine(folder, d)).Where(Directory.Exists).SelectMany(d => Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories))).ToArray();
-        foreach (var f in all) if (f.EndsWith(".tmp") && Ours(f[..^4])) File.Delete(f); // half a copy, left by a disk that was pulled out
-        var plain = all.Where(f => Ours(f) && !f.EndsWith(Locked)).ToArray();
+        var plain = Ours(folder).Where(f => !f.EndsWith(Locked)).ToArray();
         for (var n = 0; n < plain.Length; n++)
         {
             progress(n, plain.Length);
@@ -165,7 +220,7 @@ static partial class Backup
     }
 
     /// Files never change once they are in the library, so only missing ones travel, and a longer one is never replaced by a shorter: that one was cut. Returns how many could not be copied.
-    static int CopyMissing(string from, string to, Seal.Key? open, Seal.Key? shut, Action<int, int> progress)
+    static int CopyMissing(string from, string to, Seal.Key[]? open, Seal.Key? shut, Action<int, int> progress)
     {
         Directory.CreateDirectory(to);
         var have = new DirectoryInfo(to).EnumerateFiles().ToDictionary(f => f.Name, f => f.Length, StringComparer.OrdinalIgnoreCase);
@@ -207,13 +262,14 @@ static partial class Backup
     {
         string day = offers[n], from = Path.GetDirectoryName(day)!, files = Path.Combine(from, "assets"), past = Path.Combine(from, "versions"), zip = day;
         int added = 0, newer = 0, older = 0, missed = 0;
-        Seal.Key? open = null;
+        Seal.Key[]? open = null;
         if (AnyLock(from) is { } sealed_)
         {
-            if (day.EndsWith(Locked)) sealed_ = day;
-            open = key is { } mine && Seal.Opens(sealed_, mine) ? mine : word is { Length: > 0 } ? await Task.Run(() => Seal.Derive(word, Seal.SaltOf(sealed_))) : null;
-            if (open is null || !Seal.Opens(sealed_, open)) throw new ArgumentException("password");
-            if (sealed_ == day) zip = Path.Combine(Store.Root, "restore.zip.tmp");
+            if (day.EndsWith(Locked) && sealed_ != ChangeOf(from)) sealed_ = day;
+            var one = key is { } mine && Seal.Opens(sealed_, mine) ? mine : word is { Length: > 0 } ? await Task.Run(() => Seal.Derive(word, Seal.SaltOf(sealed_))) : null;
+            if (one is null || !Seal.Opens(sealed_, one)) throw new ArgumentException("password");
+            open = Ring(from, one);
+            if (day.EndsWith(Locked)) zip = Path.Combine(Store.Root, "restore.zip.tmp");
         }
         try {
         await Task.Run(() => { if (zip != day) Put(day, zip, open, null); if (Directory.Exists(files)) missed = CopyMissing(files, Store.Assets, open, null, progress); });

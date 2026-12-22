@@ -23,6 +23,13 @@ function counts(cs) {
     n.doc && many(n.doc, ['صفحة واحدة', 'صفحتان', 'صفحات', 'صفحة'], ['page', 'pages']), n.table && many(n.table, ['جدول واحد', 'جدولان', 'جداول', 'جدولاً', 'جدول'], ['table', 'tables'])].filter(Boolean).join(T('، ', ', '))
 }
 
+/** The board on the screen now: files that finish copying after their board was left and opened again are given to it. */
+let current = null
+/** Titles and sizes that came after a card was recorded: every earlier step gets them too, so undo does not lose them. */
+const lateBits = new Map()
+/** A note as plain text, from its data: far cards are not drawn. */
+const plainText = n => n.type === 'text' ? n.text : n.type === 'pageLink' ? titleOf(pages.get(n.attrs.page)) : n.type === 'hardBreak' ? '\n' : (n.content ?? []).map(plainText).join(n.content?.some(k => /^(text|pageLink|hardBreak)$/.test(k.type)) ? '' : '\n')
+
 export function mountBoard(root, p, open) {
   const body = p.body
   const grid = h('div.grid'), world = h('div.world'), marquee = h('div.marquee', { hidden: true }), bar = h('div.selbar', { hidden: true })
@@ -53,7 +60,7 @@ export function mountBoard(root, p, open) {
   // Each entry: the state on the other side of a change, and what that change did in another board.
   const { undo: undoS, redo: redoS } = recall(p, last)
   /** Card heights are measured, not chosen: they are kept in the file but are never a step of their own. */
-  const plain = s => s.replace(/"h":[\d.]+,?/g, '')
+  const plain = s => s.replace(/,"h":[\d.]+/g, '')
   function commit(moved) {
     // The loose ends of a free line are tiny cards; one that no line uses any more goes away.
     if (body.cards.some(c => c.t === 'dot')) { const used = new Set(body.lines.flatMap(l => [l.a, l.b])), lost = body.cards.filter(c => c.t === 'dot' && !used.has(c.id)); if (lost.length) remove(lost.map(c => c.id)) }
@@ -69,6 +76,7 @@ export function mountBoard(root, p, open) {
   function travel(from, to) {
     stopEdit(); settleNudge()
     if (!from.length) return
+    if (from === undoS && from.at(-1).moved?.stale?.()) return toast(T('تغيّرت البطاقات المنقولة هناك بعد نقلها، فلا يمكن التراجع عن النقل. انقلها من تلك اللوحة بنفسك.', 'The moved cards were changed there, so the move cannot be undone. Move them back from that board yourself.'))
     const { s, moved } = from.pop()
     to.push({ s: last, moved })
     last = s
@@ -80,7 +88,8 @@ export function mountBoard(root, p, open) {
   function restore() {
     const old = new Map(body.cards.map(c => [c.id, JSON.stringify(c)])), tall = byId
     ;[body.cards, body.lines] = JSON.parse(last)
-    for (const c of body.cards) if (tall.has(c.id) && 'h' in c) c.h = tall.get(c.id).h
+    for (const c of body.cards) { if (tall.has(c.id) && 'h' in c) c.h = tall.get(c.id).h; const b = lateBits.get(c.id); if (b && b.src === (c.url ?? c.src)) Object.assign(c, b.bits) }
+    last = state()
     index()
     for (const [id, el] of els) {
       const c = byId.get(id)
@@ -88,6 +97,14 @@ export function mountBoard(root, p, open) {
     }
     for (const i of sel) if (!byId.has(i)) sel.delete(i)
     sync(true); lines(); selection()
+  }
+  /** Something learned about a card after it was added. It is not a step, and whatever is half done around it stays out of the record. */
+  function late(c, bits) {
+    lateBits.set(c.id, { src: c.url ?? c.src, bits })
+    Object.assign(c, bits)
+    const was = JSON.parse(last), k = was[0].find(k => k.id === c.id)
+    if (k) { Object.assign(k, bits); last = JSON.stringify(was) }
+    save(p)
   }
   function forget(id, el = els.get(id)) {
     if (el) { ro.unobserve(el); el.remove(); els.delete(id) }
@@ -194,7 +211,7 @@ export function mountBoard(root, p, open) {
     const moved = new Set()
     for (const { target: el } of list) {
       const c = byId.get(el.id.slice(2)), hh = el.offsetHeight
-      if (c && hh && c.h !== hh) { c.h = hh; moved.add(c.id); if (c.t === 'col') for (const k of kids(c.id)) moved.add(k.id) }
+      if (c && hh && (c.h !== hh || c.t === 'col')) { c.h = hh; moved.add(c.id); if (c.t === 'col') for (const k of kids(c.id)) moved.add(k.id) }
     }
     if (editing && moved.has(editing.c.id)) reveal(editing.c)
     if (moved.size) { lines(moved); if (!bar.hidden) placeBar() }
@@ -222,7 +239,7 @@ export function mountBoard(root, p, open) {
     const first = [], later = []
     for (const c of body.cards) {
       if (c.col) continue
-      if (mounted.has(c.id)) { if (!settle && !hits(c, far) && editing?.c !== c && pen?.c !== c && !sel.has(c.id)) unmount(c.id) }
+      if (mounted.has(c.id)) { if (!settle && !hits(c, far) && editing?.c !== c && editing?.c.col !== c.id && pen?.c !== c && pen?.c.col !== c.id && !sel.has(c.id)) unmount(c.id) }
       else if (hits(c, vis)) first.push(c)
       else if (hits(c, near)) later.push(c)
     }
@@ -277,7 +294,7 @@ export function mountBoard(root, p, open) {
     audio: c => [strip(c.name), h('audio', { controls: true, preload: 'metadata', src: c.src, onerror: cantPlay })],
     video: c => {
       const e = h('video', { src: c.src + '#t=0.1', preload: 'metadata', playsInline: true, style: `aspect-ratio:${c.r ?? 16 / 9}`, onerror: cantPlay })
-      if (!c.r) e.onloadedmetadata = () => { if (e.videoWidth) { c.r = e.videoWidth / e.videoHeight; e.style.aspectRatio = c.r; last = state(); save(p) } }
+      if (!c.r) e.onloadedmetadata = () => { const k = byId.get(c.id); if (e.videoWidth && k) { late(k, { r: e.videoWidth / e.videoHeight }); e.style.aspectRatio = k.r } }
       return [e, h('button.play', { type: 'button', 'aria-label': T('شغّل', 'Play') }, icon(Play, 26)), strip(c.name)]
     },
     file: c => h('div.pg', h('span.pgi.ext', { dir: 'ltr' }, c.src.split('.').pop().slice(0, 4)), h('div', h('b', { dir: 'auto', title: c.name }, c.name), h('small', fmtSize(c.size)))),
@@ -454,7 +471,7 @@ export function mountBoard(root, p, open) {
     }
     selection(); commit(); board.focus({ preventScroll: true })
     const now = last
-    if (gone && !sel.size) toast(gone === 1 ? T('حُذفت البطاقة', 'Card deleted') : T('حُذفت البطاقات', 'Cards deleted'), { label: T('تراجع', 'Undo'), here: true, run: () => !dead && last === now && travel(undoS, redoS) })
+    if (gone && !sel.size) toast(gone === 1 ? T('حُذفت البطاقة', 'Card deleted') : T('حُذفت البطاقات', 'Cards deleted'), { label: T('تراجع', 'Undo'), here: true, run: () => { if (dead) return; pen?.end(); last === now && travel(undoS, redoS) } })
   }
   /** What a step did to pages: taking the step back puts them in the trash, where nothing is lost. */
   const pagesBorn = qs => qs.length ? { back: () => qs.forEach(q => trash(q, true)), go: () => qs.forEach(untrash) } : undefined
@@ -534,8 +551,8 @@ export function mountBoard(root, p, open) {
     try {
       const r = await host('link', { url: url.trim() }), c = byId.get(id)
       if (dead || !c) return
-      Object.assign(c, { title: r.title, desc: r.desc, image: r.image && ASSETS + r.image })
-      fill(c); last = state(); save(p)
+      late(c, { title: r.title, desc: r.desc, image: r.image && ASSETS + r.image })
+      fill(c)
     } catch { /* offline or blocked: the card keeps its address */ }
   }
   function addImages(list, at) {
@@ -545,11 +562,14 @@ export function mountBoard(root, p, open) {
   /** Any file: pictures become pictures, sound and film play on the board, the rest is kept as a file card. */
   async function take(files, at) {
     const pics = files.filter(f => PICS.test(f.type)), rest = files.filter(f => !PICS.test(f.type))
-    if (pics.length) addImages(await importImages(pics), at)
+    if (pics.length) { const got = await importImages(pics); board1().addImages(got, at) }
     if (!rest.length) return
     let got = []
     try { got = await addFiles(rest) } catch { /* told below */ }
     if (got.length < rest.length) toast(T('تعذّر نسخ بعض الملفات. جرّب إضافتها من زر «ملف».', 'Some files could not be copied. Try the File button.'))
+    board1().addGot(got, at)
+  }
+  function addGot(got, at) {
     const out = got.map(({ kind, ...g }, n) => add({ t: kind === 'audio' || kind === 'video' ? kind : 'file', ...g }, at && { ...at, x: at.x + n * 32, y: at.y + n * 32 }))
     if (out.length) { selection(out.map(c => c.id)); commit() }
   }
@@ -562,8 +582,10 @@ export function mountBoard(root, p, open) {
     let r
     try { r = await host('map', { q, lang: T('ar', 'en') }) } catch { return noMap() }
     if (!r) return toast(T('لم أجد هذا المكان. جرّب اسماً أوضح، أو ألصق رابطه من خرائط قوقل.', 'No such place found. Try a fuller name, or paste its Google Maps link.'))
-    selection([add({ t: 'map', ...r, image: ASSETS + r.image }, at).id]); commit()
+    board1().addMapCard(r, at)
   }
+  function addMapCard(r, at) { selection([add({ t: 'map', ...r, image: ASSETS + r.image }, at).id]); commit() }
+  const self = current = { p, addImages, addGot, addMapCard }, board1 = () => dead && current?.p === p ? current : self
   async function mapZoom(c, d) {
     if (c.zoom + d > 18 || c.zoom + d < 2) return
     try {
@@ -928,8 +950,13 @@ export function mountBoard(root, p, open) {
     const moved = remap([list.map(k => k.col ? k : { ...k, x: k.x + dx, y: k.y + dy }), ls], ids), gone = new Set(moved.flat().map(k => k.id))
     const own = list.map(k => k.t === 'page' && pages.get(k.page)).filter(x => x && x.parent === p.id).map(x => [x, x.order])
     const s = {
-      go() { const [a, b] = structuredClone(moved); q.body.cards.push(...a); q.body.lines.push(...b); delete q.view; own.forEach(([x]) => movePage(x, q.id, Date.now())); save(q) },
-      back() { q.body.cards = q.body.cards.filter(k => !gone.has(k.id)); q.body.lines = q.body.lines.filter(l => !gone.has(l.id)); own.forEach(([x, o]) => movePage(x, p.id, o)); save(q) } }
+      go() { const [a, b] = structuredClone(moved); q.body.cards.push(...a); q.body.lines.push(...b); delete q.view; own.forEach(([x]) => movePage(x, q.id, Date.now())); save(q); treeChanged() },
+      back() { q.body.cards = q.body.cards.filter(k => !gone.has(k.id)); q.body.lines = q.body.lines.filter(l => !gone.has(l.id)); own.forEach(([x, o]) => movePage(x, p.id, o)); save(q); treeChanged() },
+      /** Was anything of it changed over there, or tied to it? Taking it back would then lose that work. */
+      stale() {
+        const same = (a, b) => a.length === b.length && a.every(x => { const y = b.find(y => y.id === x.id); return y && plain(JSON.stringify(x)) === plain(JSON.stringify(y)) }), [a, b] = moved
+        return !same(a, q.body.cards.filter(k => gone.has(k.id) || gone.has(k.col))) || !same(b, q.body.lines.filter(l => gone.has(l.id) || gone.has(l.a) || gone.has(l.b)))
+      } }
     s.go() // first into the other board, then out of this one
     remove([...all]); commit(s)
     selection([])
@@ -1077,7 +1104,7 @@ export function mountBoard(root, p, open) {
     e.preventDefault()
     const cards = grab()
     e.clipboardData.setData(CLIP, JSON.stringify({ cards, lines: body.lines }))
-    e.clipboardData.setData('text/plain', cards.map(c => c.t === 'note' ? els.get(c.id)?.innerText ?? '' : c.url ?? c.title ?? c.hex ?? c.name ?? '').filter(Boolean).join('\n\n'))
+    e.clipboardData.setData('text/plain', cards.map(c => c.t === 'note' ? plainText(c.doc) : c.url ?? c.title ?? c.hex ?? c.name ?? '').filter(Boolean).join('\n\n'))
     if (e.type === 'cut') del()
   }
 
@@ -1180,7 +1207,7 @@ export function mountBoard(root, p, open) {
     },
     /** Draws every card, also the far ones, on one sheet as large as the board, for the time `run` takes. */
     async print(run) {
-      stopEdit(); settleNudge(); selection([])
+      pen?.end(); stopEdit(); settleNudge(); selection([])
       const tops = body.cards.filter(c => !c.col), r = tops.length ? bounds(tops) : { x: 0, y: 0, w: 800, h: 500 }, pad = 48
       const z = Math.min(1, 14000 / Math.max(r.w + 2 * pad, r.h + 2 * pad)), w = Math.ceil((r.w + 2 * pad) * z), hh = Math.ceil((r.h + 2 * pad) * z)
       target = null; printing = true
@@ -1198,6 +1225,7 @@ export function mountBoard(root, p, open) {
       removeEventListener('blur', onAway)
       remember(p, { undo: undoS, redo: redoS, last })
       dead = true
+      if (current === self) current = null
       clearTimeout(settle)
       p.view = { ...v }
       save(p, false)

@@ -40,7 +40,9 @@ const open = id => { if (location.hash !== '#' + id) history.pushState(null, '',
 setOpener(open)
 const oldOf = () => location.hash.startsWith('#old-') ? location.hash.slice(5) : ''
 function show() {
-  const id = location.hash.slice(1), p = pages.get(id)
+  let id = location.hash.slice(1)
+  const p = pages.get(id)
+  if (p?.trashed) { history.replaceState(null, '', '#trash'); id = 'trash' } // Back can lead to a page deleted since
   if (live?.scroller && cur) scrolls.set(cur.id, live.scroller.scrollTop)
   closePopup()
   document.querySelector('.toast.here')?.remove() // its Undo belongs to the page being left
@@ -61,7 +63,7 @@ function show() {
     // Leaving takes the place of the list in the way back, so Back does not return to it.
     live = mountHistory(view, q, { mount: (box, v) => MOUNT[v.type](box, v, () => {}, () => {}), go: to => { history.replaceState(null, '', '#' + to); show() } })
   }
-  else view.append(h('div.blank', h('h1', T('كشكولك فارغ', 'Your Kashkool is empty')), h('p', T('ابدأ بصفحة للكتابة، أو لوحة لترتيب الأفكار، أو جدول للمتابعة.', 'Start with a page to write, a board to arrange ideas, or a table to keep track.')), h('div', newButtons())))
+  else view.append(h('div.blank', h('h1', [...pages.values()].some(q => !q.trashed) ? T('هذه الصفحة حُذفت', 'This page was deleted') : T('كشكولك فارغ', 'Your Kashkool is empty')), h('p', T('ابدأ بصفحة للكتابة، أو لوحة لترتيب الأفكار، أو جدول للمتابعة.', 'Start with a page to write, a board to arrange ideas, or a table to keep track.')), h('div', newButtons())))
   drawTop(); drawSide()
   list.querySelector('.cur')?.scrollIntoView({ block: 'nearest' })
 }
@@ -156,7 +158,7 @@ function drawSide() {
   list.replaceChildren(...pinned.length ? [h('h2', T('المثبّتة', 'Pinned')), ...pinned.flatMap(p => row(p, new Map(), ex, 0)), h('h2', T('كل الصفحات', 'All pages'))] : [], ...(t.get(null) ?? []).flatMap(p => row(p, t, ex, 0)))
   list.scrollTop = y
 }
-onTree(() => { drawSide(); drawTop() })
+onTree(() => { drawSide(); drawTop(); if (location.hash === '#trash' && !popupOpen()) { view.replaceChildren(); mountTrash() } })
 
 // ---------- search and quick open ----------
 function palette() {
@@ -186,7 +188,7 @@ function palette() {
 // ---------- trash ----------
 function mountTrash() {
   const all = [...pages.values()].filter(p => p.trashed).sort((a, b) => b.trashed - a.trashed)
-  const forever = (ps, at, label) => menu(at, [{ icon: Trash2, label, danger: true, run: () => { ps.forEach(destroy); show() } }])
+  const forever = (ps, at, label) => menu(at, [{ icon: Trash2, label, danger: true, run: () => { ps.filter(p => p.trashed).forEach(destroy); show() } }])
   view.append(h('div.scroll', h('div.sheet.bin', h('h1.title', T('المحذوفات', 'Trash')),
     all.length ? h('button.tag', { onclick: e => forever(all, e.currentTarget, T('احذفها كلها نهائياً، بلا رجوع', 'Delete everything for good, no undo')) }, T('أفرغ المحذوفات', 'Empty trash')) : h('p.muted', T('لا شيء هنا. الصفحات المحذوفة تبقى هنا حتى تفرغ المحذوفات بنفسك.', 'Nothing here. Deleted pages wait here until you empty the trash yourself.')),
     all.map(p => h('div.binrow', icon(pageIcon(p)), h('span', { dir: 'auto' }, titleOf(p)), h('small', fmtDate(p.trashed)), h('button.tag', { onclick: () => { restore(p); open(p.id) } }, icon(Undo2, 14), T('أرجعها', 'Restore')), ibtn(Trash2, T('احذفها نهائياً', 'Delete for good'), e => forever([p], e.currentTarget, T('احذفها نهائياً، بلا رجوع', 'Delete for good, no undo'))))))))
@@ -194,7 +196,7 @@ function mountTrash() {
 
 // ---------- settings ----------
 function settings(at) {
-  const t = localStorage.theme ?? 'auto', pick = (k, v) => async () => { localStorage[k] = v; if (k === 'lang') { await flush(); location.reload() } else theme() }
+  const t = localStorage.theme ?? 'auto', pick = (k, v) => async () => { if (k === 'lang' && !(await flush()).every(Boolean)) return toast(T('لم تتغير اللغة لأن بعض الصفحات لم تُحفظ بعد.', 'The language was not changed because some pages are not saved yet.')); localStorage[k] = v; if (k === 'lang') { await flush(); location.reload() } else theme() }
   const news = localStorage.news !== 'off'
   menu(at, [
     { icon: Sun, label: T('فاتح', 'Light'), on: t === 'light', run: pick('theme', 'light') },
@@ -206,7 +208,7 @@ function settings(at) {
     { icon: Trash2, label: T('احذف الملفات غير المستعملة', 'Delete unused files'), run: unused },
     { icon: Keyboard, label: T('الاختصارات', 'Shortcuts'), run: () => shortcuts(at) }, '-',
     { icon: Download, label: T('أخبرني بالنسخ الجديدة', 'Tell me about new versions'), on: news, run: () => { localStorage.news = news ? 'off' : ''; checkNews() } },
-    { icon: Info, label: T('كشكول 1.1، وأخطاؤه المعروفة', 'Kashkool 1.1 and its known mistakes'), run: site },
+    { icon: Info, label: T('كشكول 1.2، وأخطاؤه المعروفة', 'Kashkool 1.2 and its known mistakes'), run: site },
   ])
 }
 const site = () => host('open', { url: T('https://torilu.com/100.html', 'https://torilu.com/en/100.html') })
@@ -219,16 +221,18 @@ async function checkNews() {
   document.querySelector('.news')?.remove()
   if (v) document.querySelector('.side .foot').prepend(h('button.news', { onclick: site }, icon(Download), h('span', T(`نسخة جديدة: ${v}`, `New version: ${v}`))))
 }
+// A copied picture may be pasted after its page is gone, so the last copy counts as a use of it.
+for (const t of ['copy', 'cut']) addEventListener(t, e => { const d = e.clipboardData; if (d.types.length) localStorage.copied = [...d.types].filter(k => k !== 'Files').flatMap(k => d.getData(k).match(/[0-9a-f]{32}\.[a-z0-9]{1,10}/g) ?? []).join(' ') })
 /** Pictures and files that no page, earlier version or daily copy names any more. */
 async function unused() {
   const fail = () => toast(T('تعذّر فحص كل الصفحات، فلم يُحذف شيء.', 'Not every page could be checked, so nothing was deleted.'))
   if (!(await flush()).every(Boolean)) return fail()
-  const s = await host('unused').catch(() => null)
+  const s = await host('unused', { keep: localStorage.copied ?? '' }).catch(() => null)
   if (!s) return fail()
   if (!s.count) return toast(T('لا توجد ملفات غير مستعملة.', 'There are no unused files.'))
   toast(T(`مساحة الملفات غير المستعملة: ${fmtSize(s.size)}. لا يمكن إرجاعها بعد الحذف.`, `Unused files take ${fmtSize(s.size)}. They cannot be brought back once deleted.`), { label: T('احذفها', 'Delete them'), run: async () => {
     if (!(await flush()).every(Boolean)) return fail()
-    const d = await host('unused', { clean: 1 }).catch(() => null)
+    const d = await host('unused', { clean: 1, keep: localStorage.copied ?? '' }).catch(() => null)
     if (!d) return fail()
     sessionStorage.freed = d.size
     location.reload() // Undo must not bring back a card whose picture is gone

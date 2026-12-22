@@ -143,12 +143,13 @@ static partial class Store
 
     // ---- files no page needs any more ----
     [GeneratedRegex("[0-9a-f]{32}\\.[a-z0-9]{1,10}")] private static partial Regex NameRx();
-    /// Counts them, or deletes them. Needed means named in any page, also in the trash, in any earlier version, or in the daily copies on this computer.
+    /// Counts them, or deletes them. Needed means named in any page, also in the trash, in any earlier version, on the clipboard (`copied`), or in the daily copies on this computer.
     /// Whatever cannot be read may name a file, so then nothing is deleted at all.
-    public static object Unused(bool delete)
+    public static object Unused(bool delete, string copied)
     {
         var needed = new HashSet<string>();
         void Look(Stream s, bool whole) { using var r = new StreamReader(s, Encoding.UTF8); var t = r.ReadToEnd(); if (whole) JsonDocument.Parse(t, new() { MaxDepth = 512 }).Dispose(); foreach (Match m in NameRx().Matches(t)) needed.Add(m.Value); }
+        foreach (Match m in NameRx().Matches(copied)) needed.Add(m.Value);
         foreach (var f in Directory.EnumerateFiles(Pages)) Look(File.OpenRead(f), f.EndsWith(".json"));
         if (Directory.Exists(Versions)) foreach (var f in Directory.EnumerateFiles(Versions, "*.gz", SearchOption.AllDirectories)) Look(new GZipStream(File.OpenRead(f), CompressionMode.Decompress), true);
         foreach (var f in Directory.EnumerateFiles(Backups, "*.zip")) { using var z = ZipFile.OpenRead(f); foreach (var e in z.Entries) Look(e.Open(), false); }
@@ -186,8 +187,10 @@ static partial class Store
         var path = Path.Combine(Assets, name);
         if (!File.Exists(path)) throw new FileNotFoundException(name);
         if (Program.Test) return;
-        if (Opens.Contains(name[33..])) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
-        else System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\"");
+        if (Opens.Contains(name[33..]))
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); return; }
+            catch (System.ComponentModel.Win32Exception) { } // no program for this kind: it is shown in its folder
+        System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\"");
     }
 
     public static string SaveAsset(string ext, byte[] data)
@@ -202,17 +205,23 @@ static partial class Store
     /// One zip of all pages per day, newest 14 kept. Images are not included: they are never modified.
     static bool DailyBackup()
     {
+        var tmp = "";
         try
         {
             var zip = Path.Combine(Backups, DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + ".zip");
             if (File.Exists(zip) || !Directory.EnumerateFiles(Pages, "*.json").Any()) return true;
-            var tmp = zip + ".tmp";
+            tmp = zip + ".tmp";
             ZipPages(tmp);
             File.Move(tmp, zip);
             foreach (var old in Directory.GetFiles(Backups, "*.zip").OrderDescending().Skip(14)) File.Delete(old);
             return true;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; /* a failed backup must not stop the save */ }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A failed backup must not stop the save, nor keep the last free space for itself.
+            try { if (tmp != "") File.Delete(tmp); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
+            return false;
+        }
     }
 
     public static void ZipPages(string to)

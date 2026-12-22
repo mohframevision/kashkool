@@ -43,11 +43,11 @@ export async function backupBox() {
     } }, a, b || '', h('button.pri', ok))
   }
   const wrongWord = () => T('كلمة السر غير صحيحة.', 'That password is wrong.')
-  const setWord = word => run('save', T('يقفل النسخة الآن. قد يأخذ هذا وقتاً إذا كانت ملفاتك كبيرة.', 'Locking the backup. This can take a while if your files are large.'), e => e.message === 'password' ? wrongWord() : noPlace(), async () => { await host('backup', { word }); await save() })()
-  const newWord = () => {
+  const setWord = (word, change) => run('save', T('يقفل النسخة الآن. قد يأخذ هذا وقتاً إذا كانت ملفاتك كبيرة.', 'Locking the backup. This can take a while if your files are large.'), e => e.message === 'password' ? wrongWord() : noPlace(), async () => { await host('backup', { word, change: +(change === true) }); await save() })()
+  const newWord = change => {
     say.textContent = ''
-    const f = wordForm(T('اقفلها', 'Lock it'), true, setWord)
-    top.replaceChildren(h('p', T('ستحتاج كلمة السر لتسترجع النسخة على جهاز آخر. لا يسألك عنها كشكول على هذا الجهاز.', 'You will need the password to restore on another computer. Kashkool does not ask for it on this one.')),
+    const f = wordForm(change ? T('غيّرها', 'Change it') : T('اقفلها', 'Lock it'), true, w => setWord(w, change))
+    top.replaceChildren(h('p', change ? T('تفتح الكلمة الجديدة كل ما في هذا المكان، ولا تعود القديمة تفتح شيئاً. لا تحتاج إلى تذكّر القديمة.', 'The new password opens everything in this place, and the old one no longer opens anything. You do not need to remember the old one.') : T('ستحتاج كلمة السر لتسترجع النسخة على جهاز آخر. لا يسألك عنها كشكول على هذا الجهاز.', 'You will need the password to restore on another computer. Kashkool does not ask for it on this one.')),
       h('p.warn', T('إذا نسيتها فلا أحد يستطيع فتح النسخة، ولا نحن. اكتبها في مكان آمن خارج هذا الجهاز.', 'If you forget it, nobody can open the backup, not even us. Write it down somewhere safe, away from this computer.')), f, h('div.acts2', h('button.tag', { onclick: () => { say.textContent = ''; draw() } }, T('رجوع', 'Back'))))
     f.querySelector('input').focus()
   }
@@ -75,7 +75,7 @@ export async function backupBox() {
       s.missed ? h('p.warn', T(`لم يُنسخ ${nFiles(s.missed)}. قد يكون القرص ممتلئاً، أو الملف أكبر مما يقبله.`, `${nFiles(s.missed)} could not be copied. The disk may be full, or a file may be larger than it accepts.`)) : '',
       s.same ? h('p.warn', T('هذا المكان على القرص نفسه الذي فيه كشكول. إذا تعطّل القرص ضاعت النسختان، إلا إذا كان المجلد يتزامن مع خدمة سحابية.', 'This is the same disk Kashkool is on. If it fails, both copies are lost, unless a cloud service syncs the folder.')) : '',
       h('p.muted', T('يحفظ كشكول وحده كل ساعة إذا تغيّر شيء، ويحتفظ بآخر 30 يوماً وبالنسخ السابقة لكل صفحة.', 'Kashkool saves by itself every hour when something changed, and keeps the last 30 days and the earlier versions of each page.')),
-      h('div.acts2', h('button.pri', { onclick: now, disabled: !s.here || s.shut }, T('احفظ الآن', 'Save now')), !s.locked && !s.shut ? h('button.tag', { onclick: newWord, disabled: !s.here }, T('اقفلها بكلمة سر', 'Lock with a password')) : '', h('button.tag', { onclick: pick }, T('غيّر المكان', 'Change the place')), h('button.tag', { title: T('تبقى النسخ المحفوظة في مكانها', 'The copies already saved stay there'), onclick: run('off', '', noPlace, () => host('backup', { off: 1 })) }, T('أوقفها', 'Turn off'))))
+      h('div.acts2', h('button.pri', { onclick: now, disabled: !s.here || s.shut }, T('احفظ الآن', 'Save now')), !s.locked && !s.shut ? h('button.tag', { onclick: () => newWord(false), disabled: !s.here }, T('اقفلها بكلمة سر', 'Lock with a password')) : '', s.locked && !s.shut ? h('button.tag', { onclick: () => newWord(true), disabled: !s.here }, T('غيّر كلمة السر', 'Change the password')) : '', h('button.tag', { onclick: pick }, T('غيّر المكان', 'Change the place')), h('button.tag', { title: T('تبقى النسخ المحفوظة في مكانها', 'The copies already saved stay there'), onclick: run('off', '', noPlace, () => host('backup', { off: 1 })) }, T('أوقفها', 'Turn off'))))
   }
 
   async function offer(arg) {

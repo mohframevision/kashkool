@@ -70,20 +70,26 @@ const child = type => (ed, range) => {
   ed.chain().focus().deleteRange(range).insertContent([{ type: 'pageLink', attrs: { page: p.id } }, { type: 'text', text: ' ' }]).run()
   openPage(p.id)
 }
-const cmd = f => Object.assign((ed, range) => f(ed.chain().focus().deleteRange(range)).run(), { turn: ed => f(ed.chain().focus().clearNodes()).run() })
+/** `kind`: what the result is, for the two shapes that hold other lines and must be opened first when they become something else. */
+const cmd = (f, kind) => Object.assign((ed, range) => f(ed.chain().focus().deleteRange(range)).run(), { turn: ed => {
+  const { $from } = ed.state.selection, holder = () => { const { $from: f } = ed.state.selection, n = f.depth > 1 && f.node(-1); return n && /Item$/.test(n.type.name) && /List$/.test(n.lastChild.type.name) && n.type.name }
+  if ($from.parent.type.name === 'detailsSummary') { if (kind === 'toggle') return; ed.commands.unsetDetails() }
+  else if (!kind) for (let t; (t = holder()) && ed.commands.liftListItem(t););
+  f(ed.chain().focus().clearNodes()).run()
+} })
 const commands = [
   [Pilcrow, T('نص عادي', 'Text'), 'text نص paragraph', cmd(c => c.setParagraph())],
   [Heading1, T('عنوان كبير', 'Heading 1'), 'h1 عنوان', cmd(c => c.setHeading({ level: 1 }))],
   [Heading2, T('عنوان متوسط', 'Heading 2'), 'h2 عنوان', cmd(c => c.setHeading({ level: 2 }))],
   [Heading3, T('عنوان صغير', 'Heading 3'), 'h3 عنوان', cmd(c => c.setHeading({ level: 3 }))],
-  [ListChecks, T('قائمة مهام', 'To-do list'), 'todo task مهام', cmd(c => c.toggleTaskList())],
-  [List, T('قائمة نقاط', 'Bulleted list'), 'bullet ul نقاط', cmd(c => c.toggleBulletList())],
-  [ListOrdered, T('قائمة مرقّمة', 'Numbered list'), 'number ol ارقام', cmd(c => c.toggleOrderedList())],
-  [ChevronDown, T('قسم قابل للطي', 'Toggle'), 'toggle details طي', cmd(c => c.setDetails().updateAttributes('details', { open: true })), 1],
+  [ListChecks, T('قائمة مهام', 'To-do list'), 'todo task مهام', cmd(c => c.toggleTaskList(), 'list')],
+  [List, T('قائمة نقاط', 'Bulleted list'), 'bullet ul نقاط', cmd(c => c.toggleBulletList(), 'list')],
+  [ListOrdered, T('قائمة مرقّمة', 'Numbered list'), 'number ol ارقام', cmd(c => c.toggleOrderedList(), 'list')],
+  [ChevronDown, T('قسم قابل للطي', 'Toggle'), 'toggle details طي', cmd(c => c.setDetails().updateAttributes('details', { open: true }), 'toggle'), 1],
   [Lightbulb, T('مربع تنبيه', 'Callout'), 'callout تنبيه', cmd(c => c.wrapIn('callout')), 1],
   [Quote, T('اقتباس', 'Quote'), 'quote اقتباس', cmd(c => c.setBlockquote())],
   [Minus, T('خط فاصل', 'Divider'), 'divider hr فاصل', cmd(c => c.setHorizontalRule())],
-  [ImageIcon, T('صورة', 'Image'), 'image صوره', async (ed, range) => { ed.chain().focus().deleteRange(range).run(); insertImages(ed, await pickImages()) }, 1],
+  [ImageIcon, T('صورة', 'Image'), 'image صوره', async (ed, range) => { const late = ed.storage.host?.onLate; ed.chain().focus().deleteRange(range).run(); insertImages(ed, await pickImages(), null, late) }, 1],
   [TableIcon, T('جدول بسيط', 'Simple table'), 'table جدول', cmd(c => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true })), 1],
   [SquareCode, T('كود', 'Code block'), 'code كود', cmd(c => c.setCodeBlock())],
   [FilePlus2, T('صفحة فرعية', 'Sub-page'), 'page صفحه', child('doc'), 1],
@@ -160,7 +166,7 @@ function listRender() {
     el.children[at]?.scrollIntoView({ block: 'nearest' })
   }
   return {
-    onStart: p => { at = 0; el = h('div.menu.pop.slash'); document.body.append(el); draw(p) },
+    onStart: p => { at = 0; el = h('div.menu.pop.slash', { onmousedown: e => e.preventDefault() }); document.body.append(el); draw(p) },
     onUpdate: p => { at = 0; draw(p) },
     onKeyDown: ({ event: e }) => {
       if (!items.length) return false
@@ -171,17 +177,25 @@ function listRender() {
     onExit: () => el?.remove(),
   }
 }
+const LISTS = { '/': new PluginKey('slash'), '@': new PluginKey('link@'), '[[': new PluginKey('link[[') }
+/** Closes the "/" or "@" list of a text that is being left. */
+export function endLists(ed) {
+  if (ed.isDestroyed || !document.querySelector('.slash')) return
+  const { tr } = ed.state
+  for (const k of Object.values(LISTS)) tr.setMeta(k, { exit: true })
+  ed.view.dispatch(tr)
+}
 const Menus = Extension.create({
   name: 'menus',
   addOptions: () => ({ full: true }),
   addProseMirrorPlugins() {
     const full = this.options.full
     // Names have spaces in them, so a space does not close the list; it closes when nothing is called that any more.
-    const open = (char, some) => ({ char, allowSpaces: true, allow: ({ state, range }) => { const q = state.doc.textBetween(range.from + char.length, range.to); return !/^\s/.test(q) && (!/\s/.test(q) || (q.length < 60 && some(q))) } })
+    const open = (char, some) => ({ char, allowSpaces: true, allow: ({ state, range }) => { if (state.doc.resolve(range.from).parent.type.spec.code) return false; const q = state.doc.textBetween(range.from + char.length, range.to); return !/^\s/.test(q) && (!/\s/.test(q) || (q.length < 60 && some(q))) } })
     const slash = q => { q = norm(q); return commands.filter(c => (full || !c.full) && c.keys.includes(q)) }
     const named = q => search(q, 40).filter(({ p }) => norm(titleOf(p)).includes(norm(q)))
     const linkList = char => Suggestion({
-      editor: this.editor, ...open(char, q => named(q).length), pluginKey: new PluginKey('link' + char), render: listRender,
+      editor: this.editor, ...open(char, q => named(q).length), pluginKey: LISTS[char], render: listRender,
       items: ({ query }) => {
         const r = (/\s/.test(query) ? named(query) : search(query, 8)).slice(0, 8).map(({ p }) => ({ icon: pageIcon(p), label: titleOf(p), hint: typeName(p.type), id: p.id }))
         if (query.trim() && !/\s$/.test(query)) r.push({ icon: FilePlus2, label: T(`صفحة جديدة: ${query}`, `New page: ${query}`), create: query })
@@ -194,7 +208,7 @@ const Menus = Extension.create({
     })
     return [
       Suggestion({
-        editor: this.editor, ...open('/', q => slash(q).length), pluginKey: new PluginKey('slash'), render: listRender,
+        editor: this.editor, ...open('/', q => slash(q).length), pluginKey: LISTS['/'], render: listRender,
         items: ({ query }) => slash(query),
         command: ({ editor, range, props }) => props.run(editor, range),
       }),
@@ -207,7 +221,7 @@ const base = [
   StarterKit.configure({ blockquote: false, link: { openOnClick: false, autolink: true, defaultProtocol: 'https', protocols: ['mailto'] }, heading: { levels: [1, 2, 3] } }),
   Blockquote.extend({ addInputRules() { return [wrappingInputRule({ find: /^"\s$/, type: this.type })] } }),
   Direction, TaskList, TaskItem.configure({ nested: true }), Highlight, Callout, PageLink,
-  Details.configure({ persist: true }), DetailsSummary, DetailsContent,
+  Details.configure({ persist: true }), DetailsSummary.extend({ content: 'inline*' }), DetailsContent,
   Image.configure({ resize: { enabled: true, directions: ['bottom-left', 'bottom-right'], minWidth: 80, minHeight: 40, alwaysPreserveAspectRatio: true } }),
   TableKit.configure({ table: { resizable: true } }),
 ]
@@ -229,8 +243,20 @@ export const isEmptyDoc = d => !JSON.stringify(d).match(/"type":"(text|pageLink|
 export function insertImages(ed, imgs, pos, late) {
   if (!imgs.length) return
   const nodes = imgs.map(i => ({ type: 'image', attrs: { src: i.src, width: Math.min(i.w, 640), height: Math.round(Math.min(i.w, 640) / i.r) } }))
-  if (ed.isDestroyed) return late?.(nodes)
-  pos == null ? ed.chain().focus().insertContent(nodes).run() : ed.chain().focus().insertContentAt(pos, nodes).run()
+  // A page that was left may have been given more text since, so its old editor must not write it.
+  if (ed.isDestroyed || (late && !ed.view.dom.isConnected)) return late?.(nodes)
+  const $at = ed.state.doc.resolve(pos ?? ed.state.selection.from)
+  if ($at.parent.type.name === 'detailsSummary') pos = $at.after($at.depth - 1) // a title holds no pictures: after the whole section
+  const c = ed.chain().focus()
+  ;(pos == null ? c.insertContent(nodes) : c.insertContentAt(pos, nodes)).command(({ tr }) => {
+    // The caret goes to an empty line under the picture, or the next letter would replace the picture.
+    const s = tr.selection
+    if (!(s instanceof NodeSelection) || s.node.isInline) return true
+    const next = tr.doc.resolve(s.to).nodeAfter
+    if (next?.type.name !== 'paragraph' || next.content.size) tr.insert(s.to, ed.schema.nodes.paragraph.create())
+    tr.setSelection(TextSelection.create(tr.doc, s.to + 1))
+    return true
+  }).run()
 }
 
 function bubble(getEd) {
@@ -280,16 +306,16 @@ export function createEditor(el, { content, page = null, full = true, autofocus 
       handleDrop: (v, e) => dropPage(v, e) || takeFiles(e.dataTransfer, v.posAtCoords({ left: e.clientX, top: e.clientY })?.pos),
       handleClick: (_, __, e) => {
         const l = e.target.closest?.('[data-page]'), a = e.target.closest?.('a[href]')
-        if (l) { openPage(l.dataset.page); return true }
+        if (l) { const q = pages.get(l.dataset.page); q && !q.trashed ? openPage(q.id) : toast(q ? T('هذه الصفحة في المحذوفات. أرجعها من أسفل القائمة الجانبية.', 'This page is in the trash. Restore it from the bottom of the sidebar.') : T('حُذفت هذه الصفحة نهائياً.', 'This page was deleted for good.')); return true }
         if (a && (e.ctrlKey || full)) { host('open', { url: a.href }); return true }
       },
     },
     onUpdate: () => onChange?.(ed.getJSON()),
     onSelectionUpdate: () => bar.sync(ed),
     onTransaction: () => bar.sync(ed),
-    onBlur: ({ event }) => { if (!event?.relatedTarget?.closest?.('.pop,.bubble')) onBlur?.() },
+    onBlur: ({ event }) => { if (document.hasFocus()) endLists(ed); if (!event?.relatedTarget?.closest?.('.pop,.bubble')) onBlur?.() },
   })
-  ed.storage.host = { page }
+  ed.storage.host = { page, onLate }
   /** A page dragged from the sidebar becomes a link where it is dropped. */
   function dropPage(v, e) {
     const id = e.dataTransfer?.getData('kashkool/page'), at = v.posAtCoords({ left: e.clientX, top: e.clientY })?.pos
@@ -304,7 +330,10 @@ export function createEditor(el, { content, page = null, full = true, autofocus 
     if (all.length && !files.length && !dt.getData('text/plain')) { toast(T('الصفحات تقبل الصور فقط. لإضافة ملف آخر، ضعه في لوحة.', 'Pages take images only. To add another file, put it on a board.')); return true }
     // Word and Excel put a picture of the text on the clipboard too; the text is what people want.
     if (!files.length || dt.getData('text/plain')) return false
-    importImages(files).then(i => insertImages(ed, i, pos, onLate))
+    // Writing goes on while they are copied: the place where they were dropped moves with the text.
+    const follow = ({ transaction: t }) => { if (pos != null) pos = t.mapping.map(pos) }
+    ed.on('transaction', follow)
+    importImages(files).then(i => { ed.off('transaction', follow); insertImages(ed, i, pos, onLate) })
     return true
   }
   return ed

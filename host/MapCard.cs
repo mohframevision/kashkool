@@ -12,7 +12,7 @@ static partial class MapCard
     static readonly Dictionary<string, string> Asked = [];
     static (string tiles, string search)? servers;
 
-    static MapCard() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("Kashkool/1.1 (+https://torilu.com)"); // the map service asks every app to name itself
+    static MapCard() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("Kashkool/1.2 (+https://torilu.com)"); // the map service asks every app to name itself
 
     /// A small file from the app's own site.
     public static async Task<string> Get(string url) { using var stop = new CancellationTokenSource(4000); return await Http.GetStringAsync(url, stop.Token); }
@@ -45,7 +45,7 @@ static partial class MapCard
         return data;
     }
 
-    static double Num(string s) => double.Parse(s, CultureInfo.InvariantCulture);
+    static double Num(string s) => double.Parse(string.Concat(s.Select(c => char.IsDigit(c) ? (char)('0' + CharUnicodeInfo.GetDecimalDigitValue(c)) : c == '٫' ? '.' : c)), CultureInfo.InvariantCulture); // ٢٦٫٢ too
     static string Str(double d) => d.ToString("0.######", CultureInfo.InvariantCulture);
 
     public static async Task<object?> Find(string q, string lang)
@@ -110,5 +110,5 @@ static partial class MapCard
     [GeneratedRegex(@"/place/([^/@]+)")] private static partial Regex PlaceRx();
     [GeneratedRegex(@"!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)")] private static partial Regex PinRx();
     [GeneratedRegex(@"(?:@|[?&](?:q|query|ll|center|destination)=|#map=\d+/)(-?\d+\.?\d*)[,/]\s*(-?\d+\.?\d*)")] private static partial Regex AtRx();
-    [GeneratedRegex(@"^(-?\d+\.?\d*)\s*[,،\s]\s*(-?\d+\.?\d*)$")] private static partial Regex PairRx();
+    [GeneratedRegex(@"^(-?\d+[.٫]?\d*)\s*[,،\s]\s*(-?\d+[.٫]?\d*)$")] private static partial Regex PairRx();
 }

@@ -19,7 +19,7 @@ for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { pres
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'ابريل', 'مايو', 'يونيو', 'يوليو', 'اغسطس', 'سبتمبر', 'اكتوبر', 'نوفمبر', 'ديسمبر']
 /** 2026-12-16, 16/12/2026 (day first, as written here), 5 يونيو 2026, ٥/٦/٢٠٢٦, and whatever the browser reads in English. */
 export function readDate(s) {
-  s = norm(s.trim())
+  s = norm(s.trim()).replace(/[\s,،]+\d{1,2}:\d\d.*$/, '') // the hour is not kept, but the day must not be read the American way because of it
   if (asDate(s)) return isNaN(asDate(s)) ? undefined : s
   let m = s.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$/), [, d, n, y] = m ?? []
   if (m && +n > 12) [d, n] = [n, d]
@@ -125,8 +125,9 @@ export function mountTable(root, p) {
     if (c.type === 'select' || c.type === 'tags') return options(el, c, r, next)
     let done = false
     const opener = el.querySelector('.opener')
-    const i = h('input', { type: c.type === 'date' ? 'date' : 'text', value: r.c[c.id] ?? '', dir: c.type === 'url' || c.type === 'number' ? 'ltr' : 'auto', 'aria-label': c.name, inputMode: c.type === 'number' ? 'decimal' : 'text' })
-    const end = (keep, dir) => { if (done) return; done = true; const v = fromText(c, i.value); if (keep && v === undefined && i.value.trim()) { keep = false; lostOnes([i.value.trim()]) } keep && v !== r.c[c.id] ? set(r, c, v) : refresh(); if (pressed) { el.classList.remove('ed'); el.replaceChildren(...[face(c, r), opener].flat().filter(Boolean)) } if (dir) next?.(dir) }
+    const i = h('input', { type: c.type === 'date' ? 'date' : 'text', value: String(r.c[c.id] ?? '').replace(/\r\n?|\n/g, ' '), dir: c.type === 'url' || c.type === 'number' ? 'ltr' : 'auto', 'aria-label': c.name, inputMode: c.type === 'number' ? 'decimal' : 'text' })
+    const was = i.value
+    const end = (keep, dir) => { if (done) return; done = true; if (i.value === was) keep = false; const v = fromText(c, i.value); if (keep && v === undefined && i.value.trim()) { keep = false; lostOnes([i.value.trim()]) } keep && v !== r.c[c.id] ? set(r, c, v) : refresh(); if (pressed) { el.classList.remove('ed'); el.replaceChildren(...[face(c, r), opener].flat().filter(Boolean)) } if (dir) next?.(dir) }
     i.addEventListener('blur', () => end(true))
     i.addEventListener('keydown', e => {
       if (e.isComposing) return
@@ -327,11 +328,12 @@ export function mountTable(root, p) {
   })
   const here = () => { const r = document.activeElement === grid && rows.find(r => r.id === spot.r); return r && b.cols[spot.i] ? [r, b.cols[spot.i]] : null }
   grid.addEventListener('copy', e => { const x = here(); if (x) { e.preventDefault(); e.clipboardData.setData('text/plain', shown(x[1], x[0])) } })
-  grid.addEventListener('paste', e => { const x = here(); if (x) { e.preventDefault(); fillFrom(x, e.clipboardData.getData('text/plain')) } })
+  grid.addEventListener('paste', e => { const x = here(); if (x) { e.preventDefault(); const t = e.clipboardData.getData('text/plain'); if (t) fillFrom(x, t) } })
   /** Cells copied from a sheet fill the cells from this one on, adding rows when they run out. */
   function fillFrom([r, c], text) {
+    if (/[^\r\n]/.test(text)) text = text.replace(/[\r\n]+$/, '') // blank lines at the end are not cells to empty
     settle()
-    const block = /[\t\n]/.test(text.trim()) ? parseCsv(text.includes('\t') ? text : text.replace(/^.*$/gm, l => l && `"${l.replace(/\r$/, '').replaceAll('"', '""')}"`)) : [[text]], at = rows.indexOf(r), i = b.cols.indexOf(c), bad = []
+    const block = /[\t\n]/.test(text.replace(/\r?\n$/, '')) ? parseCsv(text.includes('\t') ? text : text.replace(/^.*$/gm, l => l && `"${l.replace(/\r$/, '').replaceAll('"', '""')}"`)) : [[text]], at = rows.indexOf(r), i = b.cols.indexOf(c), bad = []
     block.forEach((line, n) => {
       let q = rows[at + n]
       if (!q) b.rows.push(q = { id: uid(), c: {} })
@@ -430,12 +432,13 @@ export function mountTable(root, p) {
   function openPeek(r) {
     closePeek()
     const t = h('h2.title', { contentEditable: 'plaintext-only', dir: 'auto', 'data-ph': T('بلا عنوان', 'Untitled'), role: 'textbox', 'aria-label': T('العنوان', 'Title') }, r.c.title ?? '')
-    t.addEventListener('blur', () => { const v = t.textContent.trim(); if (v !== (r.c.title ?? '')) set(r, col('title'), v) })
+    let was = r.c.title ?? '' // what is shown here; the same title may be changed in the table beside it
+    t.addEventListener('blur', () => { const v = t.textContent.trim(); if (v !== was) { was = v; set(r, col('title'), v) } else peek?.sync() })
     t.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); focusAt(peek.ed, 'end') } })
     const props = h('div.props'), bodyEl = h('div.peekb')
     const el = h('aside.peek', h('header', ibtn(X, T('أغلق', 'Close'), () => closePeek()), h('i.grow'), ibtn(Trash2, T('احذف الصف', 'Delete row'), () => delRow(r))), h('div.scroll', t, props, bodyEl))
     frame.append(el)
-    peek = { r, el, props, t }
+    peek = { r, el, props, t, sync: () => { if (document.activeElement !== t && t.textContent !== (r.c.title ?? '')) t.textContent = was = r.c.title ?? '' } }
     peek.ed = writer(bodyEl, { content: r.doc ?? textDoc(''), page: p.id, onChange: j => { r.doc = j; save(p); clearTimeout(pause); pause = setTimeout(settle, 600) }, placeholder: T('تفاصيل هذا الصف', 'Details for this row'),
       onLate: nodes => { const k = b.rows.find(x => x.id === r.id); if (k) { k.doc = { ...k.doc, content: [...k.doc?.content ?? [], ...nodes] }; settle() } } })
     drawProps()
@@ -443,6 +446,7 @@ export function mountTable(root, p) {
   }
   function drawProps() {
     const { r, props } = peek
+    peek.sync()
     props.replaceChildren(...b.cols.filter(c => c.id !== 'title').flatMap(c => [h('div.pn', icon(TYPES[c.type][0], 14), c.name), h('div.td.' + c.type, { tabIndex: 0, onclick: e => { if (!e.currentTarget.classList.contains('ed')) edit(e.currentTarget, c, r) } }, face(c, r) ?? h('span.muted', T('فارغ', 'Empty')))]))
   }
   function closePeek() {
@@ -467,17 +471,19 @@ export function mountTable(root, p) {
       const bytes = await i.files[0].arrayBuffer()
       let text
       try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes) } catch { text = new TextDecoder('windows-1256').decode(bytes) } // Excel on an Arabic Windows
-      const [names, ...data] = parseCsv(text)
+      const [names, ...data] = parseCsv(text).filter(r => r.some(Boolean)), used = new Set()
+      let lost = 0
       if (!names?.length) return toast(T('الملف فارغ.', 'That file is empty.'))
       const cols = names.map((n, k) => {
         if (k === 0) return b.cols[0]
-        let c = b.cols.find(c => c.id !== 'title' && norm(c.name) === norm(n.trim()))
+        let c = b.cols.find(c => c.id !== 'title' && !used.has(c) && norm(c.name) === norm(n.trim()))
         if (!c) b.cols.push(c = { id: uid(), name: n.trim() || T('عمود', 'Column'), type: data.length && data.every(d => !d[k] || /^-?\d+(\.\d+)?$/.test(d[k]) && !/^0\d|\d{12}/.test(d[k])) ? 'number' : 'text', w: 160 }) // codes such as 00123 and long ids stay text
+        used.add(c)
         return c
       })
-      for (const d of data) { const r = { id: uid(), c: {} }; cols.forEach((c, k) => { const v = fromText(c, d[k] ?? ''); if (v !== undefined) r.c[c.id] = v }); b.rows.push(r) }
+      for (const d of data) { const r = { id: uid(), c: {} }; cols.forEach((c, k) => { const v = fromText(c, d[k] ?? ''); if (v !== undefined) r.c[c.id] = v; else if (d[k]?.trim() && c.type !== 'check') lost++ }); b.rows.push(r) }
       commit()
-      toast(T(`أُضيفت الصفوف: ${data.length}`, `Rows added: ${data.length}`), undoLast())
+      toast(T(`أُضيفت الصفوف: ${data.length}`, `Rows added: ${data.length}`) + (lost ? T(`، وقيم لم أستطع قراءتها: ${lost}`, `, values that could not be read: ${lost}`) : ''), undoLast())
     }
     i.click()
   }

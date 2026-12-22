@@ -13,6 +13,6 @@ export function parseCsv(text) {
     else cur += c
   }
   if (cur || row.length) { row.push(cur); rows.push(row) }
-  return rows.filter(r => r.some(Boolean))
+  return rows
 }
 export const toCsv = rows => rows.map(r => r.map(v => /[",;\t\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v).join(',')).join('\r\n')

@@ -1,3 +1,4 @@
+using System.IO.Pipes;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -25,7 +26,7 @@ static class Seal
     }
     public static bool Opens(string file, Key key)
     {
-        try { using var f = File.OpenRead(file); Open(f, Stream.Null, key, true); return true; } catch (CryptographicException) { return false; }
+        try { using var f = File.OpenRead(file); Open(f, Stream.Null, [key], true); return true; } catch (CryptographicException) { return false; }
     }
 
     // The number of the block and whether it is the last are part of its proof: none can be moved, dropped or added.
@@ -48,11 +49,13 @@ static class Seal
             (now, next, have) = (next, now, more);
         }
     }
-    public static void Open(Stream from, Stream to, Key key, bool firstOnly = false)
+    /// Opens with whichever of the keys the file was locked with.
+    public static void Open(Stream from, Stream to, Key[] keys, bool firstOnly = false)
     {
         var head = new byte[Head];
         from.ReadExactly(head);
         if (!head.AsSpan(0, Mark.Length).SequenceEqual(Mark)) throw new InvalidDataException("not a locked file");
+        var key = keys.FirstOrDefault(k => head.AsSpan(Mark.Length, SaltLen).SequenceEqual(k.Salt)) ?? throw new CryptographicException("another password");
         using var aes = Cipher(key, head[^FileSalt..]);
         byte[] now = new byte[Block + Tag], next = new byte[Block + Tag], plain = new byte[Block];
         var have = from.ReadAtLeast(now, now.Length, false);
@@ -65,5 +68,15 @@ static class Seal
             if (more == 0 || firstOnly) return;
             (now, next, have) = (next, now, more);
         }
+    }
+    /// From one key to another through memory only: what is inside never lies open on the disk.
+    public static void Relock(Stream from, Stream to, Key[] keys, Key key)
+    {
+        using var give = new AnonymousPipeServerStream(PipeDirection.Out);
+        var end = give.ClientSafePipeHandle; // taken first: a tiny file may be done before it is asked for
+        var opened = Task.Run(() => { using (give) Open(from, give, keys); });
+        try { using var take = new AnonymousPipeClientStream(PipeDirection.In, end); Lock(take, to, key); }
+        catch { try { opened.Wait(); } catch (AggregateException) { } throw; }
+        opened.GetAwaiter().GetResult(); // damaged or cut: what was written so far is not whole
     }
 }

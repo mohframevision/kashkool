@@ -34,6 +34,7 @@ static class Native
 {
     [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
     [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr h, int id, uint mod, uint vk);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int v, int size);
     public static void Caption(IntPtr h, Color c)
@@ -71,6 +72,7 @@ sealed class MainWindow : Form
         MinimumSize = new Size(760, 520);
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1360, 860);
+        if (Screen.PrimaryScreen is { WorkingArea: var a }) Size = new Size(Math.Min(Width, a.Width), Math.Min(Height, a.Height));
         RestoreWindow();
         if (Program.Test)
         {
@@ -203,6 +205,7 @@ sealed class MainWindow : Form
 
     static void OpenLink(string url)
     {
+        if (Program.Test) return; // a test must never open anything on the desktop
         if (Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" or "mailto")
             Process.Start(new ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true });
     }
@@ -231,7 +234,7 @@ sealed class MainWindow : Form
                 case "backup":
                     if (N("off") > 0) Backup.Stop();
                     else if (N("pick") > 0 && PickFolder(T("أين تُحفظ النسخة الاحتياطية؟", "Where should the backup go?")) is { } to) await Task.Run(() => Backup.Choose(to));
-                    else if (m.TryGetProperty("word", out var w)) { var word = w.GetString()!; await Task.Run(() => Backup.Password(word)); }
+                    else if (m.TryGetProperty("word", out var w)) { var (word, change) = (w.GetString()!, N("change") > 0); await Task.Run(() => Backup.Password(word, change)); }
                     else if (N("now") > 0) await Backup.Run(Between, Step);
                     raw = JsonSerializer.Serialize(await Task.Run(Backup.Status));
                     break;
@@ -243,7 +246,7 @@ sealed class MainWindow : Form
                     break;
                 }
                 case "restore": raw = JsonSerializer.Serialize(await Backup.Restore((int)N("n"), m.TryGetProperty("word", out var pw) ? pw.GetString() : null, Between, Step)); break;
-                case "unused": { var gone = N("clean") > 0; raw = JsonSerializer.Serialize(await Queue(() => Store.Unused(gone))); break; }
+                case "unused": { var (gone, keep) = (N("clean") > 0, S("keep")); raw = JsonSerializer.Serialize(await Queue(() => Store.Unused(gone, keep))); break; }
                 case "news": raw = JsonSerializer.Serialize(await News(N("ask") > 0, S("known"))); break;
                 case "delete": { var p = S("page"); await Queue(() => { Store.Delete(p); return 0; }); break; }
                 case "asset": { var (x, b) = (S("ext"), m.GetProperty("data").GetBytesFromBase64()); raw = JsonSerializer.Serialize(await Queue(() => Store.SaveAsset(x, b))); break; }
@@ -263,7 +266,7 @@ sealed class MainWindow : Form
                     break;
                 }
                 case "open": OpenLink(S("url")); break;
-                case "folder": Process.Start(new ProcessStartInfo(Store.Root) { UseShellExecute = true }); break;
+                case "folder": if (!Program.Test) Process.Start(new ProcessStartInfo(Store.Root) { UseShellExecute = true }); break;
                 case "pdf": raw = JsonSerializer.Serialize(await Pdf(S("title"), N("w"), N("h"))); break;
                 case "cover": Native.Caption(Handle, ColorTranslator.FromHtml(S("color"))); break;
                 case "stay": quitTimer?.Stop(); Reveal(); break; // something could not be saved: the page explains
@@ -303,7 +306,7 @@ sealed class MainWindow : Form
     public void Reveal()
     {
         Show();
-        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        if (WindowState == FormWindowState.Minimized) Native.ShowWindow(Handle, 9); // SW_RESTORE: back to maximized if it was
         if (web.CoreWebView2 is { } c) c.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal;
         if (Program.Test) return;
         Activate();
@@ -324,7 +327,8 @@ sealed class MainWindow : Form
         Send(new { op = "flush" });
         quitTimer?.Dispose();
         quitTimer = new() { Interval = 4000, Enabled = true };
-        quitTimer.Tick += (_, _) => ReallyQuit();
+        var idle = false;
+        quitTimer.Tick += (_, _) => { if (idle && io.IsCompleted) ReallyQuit(); idle = io.IsCompleted; }; // not while pages are being written, nor before the page hears how it went
     }
 
     void ReallyQuit()
@@ -382,7 +386,7 @@ sealed class MainWindow : Form
         if (Program.Test) return;
         var b = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
         try { File.WriteAllText(StatePath, JsonSerializer.Serialize(new WinState(b.X, b.Y, b.Width, b.Height, WindowState == FormWindowState.Maximized, toldTray, En))); }
-        catch (IOException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     void RestoreWindow()
@@ -393,19 +397,21 @@ sealed class MainWindow : Form
             toldTray = s.ToldTray;
             En = s.En;
             var b = new Rectangle(s.X, s.Y, s.W, s.H);
-            if (!Screen.AllScreens.Any(x => x.WorkingArea.IntersectsWith(b))) return;
+            // Enough of its title bar to take hold of must be on a screen that is there.
+            var bar = new Rectangle(b.X + 60, b.Y + 8, b.Width - 120, 24);
+            if (!Screen.AllScreens.Any(x => Rectangle.Intersect(x.WorkingArea, bar) is { Width: >= 100, Height: >= 10 })) return;
             StartPosition = FormStartPosition.Manual;
             Bounds = b;
             if (s.Max) WindowState = FormWindowState.Maximized;
         }
-        catch (Exception e) when (e is IOException or JsonException) { }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { }
     }
 }
 
 /// The quick note is a plain native window, so it opens with no page to load.
 sealed class Capture : Form
 {
-    readonly TextBox box = new() { Multiline = true, BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 13), RightToLeft = RightToLeft.Yes };
+    readonly TextBox box = new() { Multiline = true, MaxLength = 0, BorderStyle = BorderStyle.None, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 13), RightToLeft = RightToLeft.Yes };
     protected override bool ShowWithoutActivation => Program.Test;
     readonly Label hint = new() { Dock = DockStyle.Bottom, AutoSize = false, ForeColor = Color.FromArgb(0x5B, 0x6B, 0x73) };
     public void SetLang(bool en)
