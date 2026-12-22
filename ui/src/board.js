@@ -1,5 +1,5 @@
 import { ALargeSmall, ArrowLeftRight, ArrowUpRight, AudioLines, BringToFront, Brush, ChevronDown, ClipboardCopy, Columns3, Copy, FilePlus2, FileText, Heading, Image as ImageIcon, Link2, ListChecks, Lock, LockOpen, MapPin, Maximize, MessageSquare, Minus, MoveUpRight, Palette, PanelsTopLeft, PenLine, Pencil, Pipette, Play, Plus, SendToBack, Spline, SquarePlay, StickyNote, SwatchBook, Table as TableIcon, Trash2, Type, Upload, ZoomIn, ZoomOut } from 'lucide'
-import { ASSETS, COLORS, T, ask, fmtDate, fmtSize, h, ibtn, icon, isTyping, menu, popupOpen, toast, uid } from './util.js'
+import { ASSETS, COLORS, T, ask, fmtDate, fmtSize, h, ibtn, icon, isTyping, menu, popupOpen, toast, uid, lang } from './util.js'
 import { createEditor, focusAt, isEmptyDoc, renderStatic, textDoc } from './editor.js'
 import { pageIcon, pickIcon } from './icons.js'
 import { inkSvg, penMode, trim } from './pen.js'
@@ -1109,6 +1109,11 @@ export function mountBoard(root, p, open) {
     else if (k === 'KeyZ') run(() => fit())
     else if (e.shiftKey && k === 'Digit1') run(() => fit())
     else if (e.key === 'Delete' || k === 'Delete' || k === 'Backspace') run(() => (sel.size || selLine) && del())
+    else if (k === 'Tab' && (e.target === board || e.target === document.body)) {
+      const all = inOrder(), i = all.findLastIndex(c => sel.has(c.id)), c = sel.size ? all[i + (e.shiftKey ? -1 : 1)] : !e.shiftKey && all[0]
+      if (c) run(() => { selection([c.id]); show(c) })
+      else selection([]) // past the last card the keyboard goes on to the buttons
+    }
     else if (k === 'Escape') selection([])
     else if (k === 'Enter' && selLine) run(() => nameLine(body.lines.find(l => l.id === selLine)))
     else if (k === 'Enter' && sel.size === 1 && !e.target.closest('button')) run(() => activate(picked()[0]))
@@ -1124,6 +1129,25 @@ export function mountBoard(root, p, open) {
       clearTimeout(nudge)
       nudge = setTimeout(settleNudge, 400)
     })
+  }
+  /** The cards as one reads them: row after row, and the cards of a column right after it. */
+  function inOrder() {
+    const left = body.cards.filter(c => !c.col).map(c => ({ c, r: rect(c) })).sort((a, b) => a.r.y - b.r.y), out = []
+    while (left.length) {
+      const { r } = left[0], n = left.findIndex(o => o.r.y > r.y + r.h / 2)
+      out.push(...left.splice(0, n < 0 ? left.length : n).sort((a, b) => (a.r.x - b.r.x) * (lang === 'ar' ? -1 : 1)))
+    }
+    return out.flatMap(({ c }) => c.t === 'col' && !c.shut ? [c, ...kids(c.id)] : [c])
+  }
+  /** Moves the board just enough for the whole card to be seen. */
+  function show(c) {
+    const col = byId.get(c.col)
+    if (col && !mounted.has(col.id)) mount(col)
+    const r = rect(c), m = 70, x = r.x * v.z + v.x, y = r.y * v.z + v.y, w = r.w * v.z, hh = r.h * v.z
+    target = null
+    v.x += x < m || w > box.width - 2 * m ? m - x : Math.min(0, box.width - m - x - w)
+    v.y += y < m || hh > box.height - 2 * m ? m - y : Math.min(0, box.height - m - y - hh)
+    apply(); sync(true); placeBar()
   }
   const onUp = e => { if (e.code === 'Space') { space = false; board.classList.remove('hand') } }
   const onAway = () => onUp({ code: 'Space' })

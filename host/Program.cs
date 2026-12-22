@@ -109,7 +109,7 @@ sealed class MainWindow : Form
             if (await Task.Run(Backup.Due)) await Backup.Run(Between, Step);
             else if (ready && DateTime.Now - toldLate > TimeSpan.FromDays(1) && await Task.Run(Backup.Late)) { toldLate = DateTime.Now; Send(new { op = "late" }); }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { } // tried again at the next tick; the page speaks up after a week
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.Security.Cryptography.CryptographicException) { } // tried again at the next tick; the page speaks up after a week
     }
     string? PickFolder(string title)
     {
@@ -192,6 +192,15 @@ sealed class MainWindow : Form
 
     static bool IsApp(string uri) => Uri.TryCreate(uri, UriKind.Absolute, out var u) && u.Scheme == "https" && u.Host == AppHost;
 
+    /// The newest version, if it is newer than this one: what was heard before, or what the site says now. Only the app's name and version leave the computer.
+    static async Task<string> News(bool ask, string known)
+    {
+        if (ask)
+            try { known = JsonDocument.Parse(Program.Test ? File.ReadAllText(Path.Combine(Store.Root, "news.json")) : await MapCard.Get("https://torilu.com/assets/project100/kashkool-version.json")).RootElement.GetProperty("version").GetString() ?? ""; }
+            catch (Exception e) when (e is IOException or HttpRequestException or OperationCanceledException or JsonException or KeyNotFoundException or InvalidOperationException) { }
+        return Version.TryParse(known, out var v) && v > typeof(Store).Assembly.GetName().Version! ? v.ToString() : "";
+    }
+
     static void OpenLink(string url)
     {
         if (Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" or "mailto")
@@ -222,6 +231,7 @@ sealed class MainWindow : Form
                 case "backup":
                     if (N("off") > 0) Backup.Stop();
                     else if (N("pick") > 0 && PickFolder(T("أين تُحفظ النسخة الاحتياطية؟", "Where should the backup go?")) is { } to) await Task.Run(() => Backup.Choose(to));
+                    else if (m.TryGetProperty("word", out var w)) { var word = w.GetString()!; await Task.Run(() => Backup.Password(word)); }
                     else if (N("now") > 0) await Backup.Run(Between, Step);
                     raw = JsonSerializer.Serialize(await Task.Run(Backup.Status));
                     break;
@@ -232,7 +242,9 @@ sealed class MainWindow : Form
                     raw = JsonSerializer.Serialize(await Task.Run(() => Backup.Offers(from)));
                     break;
                 }
-                case "restore": raw = JsonSerializer.Serialize(await Backup.Restore((int)N("n"), Between, Step)); break;
+                case "restore": raw = JsonSerializer.Serialize(await Backup.Restore((int)N("n"), m.TryGetProperty("word", out var pw) ? pw.GetString() : null, Between, Step)); break;
+                case "unused": { var gone = N("clean") > 0; raw = JsonSerializer.Serialize(await Queue(() => Store.Unused(gone))); break; }
+                case "news": raw = JsonSerializer.Serialize(await News(N("ask") > 0, S("known"))); break;
                 case "delete": { var p = S("page"); await Queue(() => { Store.Delete(p); return 0; }); break; }
                 case "asset": { var (x, b) = (S("ext"), m.GetProperty("data").GetBytesFromBase64()); raw = JsonSerializer.Serialize(await Queue(() => Store.SaveAsset(x, b))); break; }
                 case "link": { var u = S("url"); raw = JsonSerializer.Serialize(await Task.Run(() => Store.LinkInfo(u))); break; }

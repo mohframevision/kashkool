@@ -354,6 +354,7 @@ dialog::backdrop { background: #0c1a1866; }
 .day header { display: flex; justify-content: space-between; align-items: center; height: 24px; font-size: 13px; } .day header .ib { width: 24px; height: 24px; opacity: 0; } .day:hover .ib, .day .ib:focus { opacity: 1; } .today header span { background: var(--margin); color: var(--paper); border-radius: 99px; min-width: 22px; text-align: center; }
 .ev { background: var(--k); display: block; overflow: hidden; text-overflow: ellipsis; padding: 1px 8px; font-size: 13px; text-align: start; min-height: 23px; } .ev.k0 { background: var(--k2); } .day .muted { font-size: 12px; padding: 0 8px; }
 /* backup */
+.word { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .word input { flex: 1 1 180px; min-width: 0; height: 36px; padding-inline: 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); } .word button { min-height: 36px; padding-inline: 16px; }
 .backup { width: min(500px, 92vw); margin: auto; background: var(--paper); color: var(--ink); border-radius: 12px; box-shadow: var(--float); padding: 18px 22px 22px; max-height: 84vh; overflow: auto; }
 .backup header { display: flex; align-items: center; gap: 9px; margin-bottom: 6px; } .backup header b { flex: 1; font-size: 18px; }
 .backup p { margin-block: 8px; text-wrap: pretty; } .backup .where { background: var(--hover); border-radius: 8px; padding: 8px 12px; overflow-wrap: anywhere; } .backup .warn { color: var(--danger); }

@@ -277,7 +277,7 @@ export function createEditor(el, { content, page = null, full = true, autofocus 
         return true
       },
       handlePaste: (_, e) => takeFiles(e.clipboardData, null),
-      handleDrop: (v, e) => takeFiles(e.dataTransfer, v.posAtCoords({ left: e.clientX, top: e.clientY })?.pos),
+      handleDrop: (v, e) => dropPage(v, e) || takeFiles(e.dataTransfer, v.posAtCoords({ left: e.clientX, top: e.clientY })?.pos),
       handleClick: (_, __, e) => {
         const l = e.target.closest?.('[data-page]'), a = e.target.closest?.('a[href]')
         if (l) { openPage(l.dataset.page); return true }
@@ -290,6 +290,15 @@ export function createEditor(el, { content, page = null, full = true, autofocus 
     onBlur: ({ event }) => { if (!event?.relatedTarget?.closest?.('.pop,.bubble')) onBlur?.() },
   })
   ed.storage.host = { page }
+  /** A page dragged from the sidebar becomes a link where it is dropped. */
+  function dropPage(v, e) {
+    const id = e.dataTransfer?.getData('kashkool/page'), at = v.posAtCoords({ left: e.clientX, top: e.clientY })?.pos
+    if (!id || at == null) return false
+    const $at = v.state.doc.resolve(at), link = [{ type: 'pageLink', attrs: { page: id } }, { type: 'text', text: ' ' }]
+    const inText = $at.parent.inlineContent && !$at.parent.type.spec.code
+    ed.chain().focus().insertContentAt(inText || !$at.depth ? at : $at.after(1), inText ? link : { type: 'paragraph', content: link }).run()
+    return true
+  }
   function takeFiles(dt, pos) {
     const all = [...(dt?.files ?? [])], files = all.filter(f => f.type.startsWith('image/'))
     if (all.length && !files.length && !dt.getData('text/plain')) { toast(T('الصفحات تقبل الصور فقط. لإضافة ملف آخر، ضعه في لوحة.', 'Pages take images only. To add another file, put it on a board.')); return true }

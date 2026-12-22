@@ -11,7 +11,7 @@ static partial class Store
         ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Kashkool");
     public static string Pages => Path.Combine(Root, "pages");
     public static string Assets => Path.Combine(Root, "assets");
-    static string Versions => Path.Combine(Root, "versions");
+    public static string Versions => Path.Combine(Root, "versions");
     public static string Backups => Path.Combine(Root, "backups");
     static DateTime backedUp, tryAgain;
     static readonly string[] ImageExt = ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp"];
@@ -81,11 +81,13 @@ static partial class Store
     static readonly Dictionary<string, DateTime> kept = [];
     static readonly TimeSpan Gap = TimeSpan.FromMinutes(10);
     static string VersionPath(string id, long at) => Path.Combine(Versions, Path.GetFileNameWithoutExtension(PagePath(id)), at + ".json.gz");
+    [GeneratedRegex(@"^(\d{1,15})\.json\.gz(\.lock)?$")] private static partial Regex VersionRx();
+    public static long VersionTime(string file) => VersionRx().Match(file) is { Success: true } m ? long.Parse(m.Groups[1].Value) : 0;
     /// Times of the earlier versions of a page, newest first.
     public static long[] VersionList(string id)
     {
         var dir = Path.GetDirectoryName(VersionPath(id, 0))!;
-        return !Directory.Exists(dir) ? [] : [.. Directory.GetFiles(dir, "*.json.gz").Select(f => long.TryParse(Path.GetFileName(f)[..^8], out var t) ? t : 0).Where(t => t > 0).OrderDescending()];
+        return !Directory.Exists(dir) ? [] : [.. Directory.GetFiles(dir, "*.json.gz").Select(f => VersionTime(Path.GetFileName(f))).Where(t => t > 0).OrderDescending()];
     }
     public static string Version(string id, long at)
     {
@@ -128,11 +130,38 @@ static partial class Store
             using (var z = new GZipStream(File.Create(to + ".tmp"), CompressionLevel.Fastest)) z.Write(json);
             File.Move(to + ".tmp", to, true);
         }
-        // All of the last day, one an hour for a week, one a day for three months, then one a month for good.
+        Thin(id);
+    }
+    public static void Thin(string id) { foreach (var t in Extra(VersionList(id))) File.Delete(VersionPath(id, t)); }
+    /// All of the last day, one an hour for a week, one a day for three months, then one a month for good: the rest is extra.
+    public static long[] Extra(IEnumerable<long> times)
+    {
         const long hour = 3_600_000, day = 24 * hour;
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        foreach (var g in VersionList(id).GroupBy(t => (now - t) switch { < day => (0, t), < 7 * day => (1, t / hour), < 90 * day => (2, t / day), _ => (3, t / (30 * day)) }))
-            foreach (var t in g.Skip(1)) File.Delete(VersionPath(id, t));
+        return [.. times.OrderDescending().GroupBy(t => (now - t) switch { < day => (0, t), < 7 * day => (1, t / hour), < 90 * day => (2, t / day), _ => (3, t / (30 * day)) }).SelectMany(g => g.Skip(1))];
+    }
+
+    // ---- files no page needs any more ----
+    [GeneratedRegex("[0-9a-f]{32}\\.[a-z0-9]{1,10}")] private static partial Regex NameRx();
+    /// Counts them, or deletes them. Needed means named in any page, also in the trash, in any earlier version, or in the daily copies on this computer.
+    /// Whatever cannot be read may name a file, so then nothing is deleted at all.
+    public static object Unused(bool delete)
+    {
+        var needed = new HashSet<string>();
+        void Look(Stream s, bool whole) { using var r = new StreamReader(s, Encoding.UTF8); var t = r.ReadToEnd(); if (whole) JsonDocument.Parse(t, new() { MaxDepth = 512 }).Dispose(); foreach (Match m in NameRx().Matches(t)) needed.Add(m.Value); }
+        foreach (var f in Directory.EnumerateFiles(Pages)) Look(File.OpenRead(f), f.EndsWith(".json"));
+        if (Directory.Exists(Versions)) foreach (var f in Directory.EnumerateFiles(Versions, "*.gz", SearchOption.AllDirectories)) Look(new GZipStream(File.OpenRead(f), CompressionMode.Decompress), true);
+        foreach (var f in Directory.EnumerateFiles(Backups, "*.zip")) { using var z = ZipFile.OpenRead(f); foreach (var e in z.Entries) Look(e.Open(), false); }
+        var fresh = DateTime.UtcNow.AddHours(Program.Test ? 0 : -1); // a file being added now may not be in its page yet
+        var extra = new DirectoryInfo(Assets).EnumerateFiles().Where(f => AssetRx().IsMatch(f.Name) && !needed.Contains(f.Name) && f.CreationTimeUtc < fresh).ToArray();
+        int count = 0; long size = 0;
+        foreach (var f in extra)
+        {
+            var n = f.Length;
+            if (delete) try { f.Delete(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
+            count++; size += n;
+        }
+        return new { count, size };
     }
 
     [GeneratedRegex("^[0-9a-f]{32}\\.[a-z0-9]{1,10}$")] public static partial Regex AssetRx();

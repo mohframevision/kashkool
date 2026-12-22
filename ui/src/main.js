@@ -1,5 +1,5 @@
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Copy, Ellipsis, FileDown, FilePlus2, FileText, FolderOpen, HardDriveDownload, History, Keyboard, Languages, LayoutTemplate, Menu, Moon, PanelsTopLeft, Palette, Pencil, Pin, PinOff, Plus, Search, Settings, Sun, SunMoon, TableProperties, Trash2, Undo2, Info } from 'lucide'
-import { T, ask, closePopup, fmtDate, h, ibtn, icon, isTyping, lang, menu, popup, popupOpen, toast } from './util.js'
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Copy, Download, Ellipsis, FileDown, FilePlus2, FileText, FolderOpen, HardDriveDownload, History, Keyboard, Languages, LayoutTemplate, Menu, Moon, PanelsTopLeft, Palette, Pencil, Pin, PinOff, Plus, Search, Settings, Sun, SunMoon, TableProperties, Trash2, Undo2, Info } from 'lucide'
+import { T, ask, closePopup, fmtDate, fmtSize, h, ibtn, icon, isTyping, lang, menu, popup, popupOpen, toast } from './util.js'
 import { destroy, duplicate, flush, host, load, movePage, newPage, onHost, onTree, pages, path, restore, save, search, titleOf, trash, tree, treeChanged, typeName, wordsOf } from './store.js'
 import { setOpener, textDoc } from './editor.js'
 import { pageIcon, pickIcon } from './icons.js'
@@ -195,6 +195,7 @@ function mountTrash() {
 // ---------- settings ----------
 function settings(at) {
   const t = localStorage.theme ?? 'auto', pick = (k, v) => async () => { localStorage[k] = v; if (k === 'lang') { await flush(); location.reload() } else theme() }
+  const news = localStorage.news !== 'off'
   menu(at, [
     { icon: Sun, label: T('فاتح', 'Light'), on: t === 'light', run: pick('theme', 'light') },
     { icon: Moon, label: T('داكن', 'Dark'), on: t === 'dark', run: pick('theme', 'dark') },
@@ -202,13 +203,40 @@ function settings(at) {
     { icon: Languages, label: T('English', 'العربية'), run: pick('lang', T('en', 'ar')) },
     { icon: FolderOpen, label: T('افتح مجلد ملفاتي', 'Open my files folder'), run: () => host('folder') },
     { icon: HardDriveDownload, label: T('النسخة الاحتياطية', 'Backup'), run: backupBox },
+    { icon: Trash2, label: T('احذف الملفات غير المستعملة', 'Delete unused files'), run: unused },
     { icon: Keyboard, label: T('الاختصارات', 'Shortcuts'), run: () => shortcuts(at) }, '-',
-    { icon: Info, label: T('كشكول 1.0، وأخطاؤه المعروفة', 'Kashkool 1.0 and its known mistakes'), run: () => host('open', { url: T('https://torilu.com/100.html', 'https://torilu.com/en/100.html') }) },
+    { icon: Download, label: T('أخبرني بالنسخ الجديدة', 'Tell me about new versions'), on: news, run: () => { localStorage.news = news ? 'off' : ''; checkNews() } },
+    { icon: Info, label: T('كشكول 1.1، وأخطاؤه المعروفة', 'Kashkool 1.1 and its known mistakes'), run: site },
   ])
+}
+const site = () => host('open', { url: T('https://torilu.com/100.html', 'https://torilu.com/en/100.html') })
+/** Once a day at most, and only if the owner has not turned it off: is there a newer Kashkool? */
+async function checkNews() {
+  const on = localStorage.news !== 'off', ask = on && !(Date.now() - (localStorage.asked || 0) < 864e5)
+  if (ask) localStorage.asked = Date.now()
+  const v = on && await host('news', { ask: +ask, known: localStorage.newest ?? '' }).catch(() => '')
+  if (on) localStorage.newest = v
+  document.querySelector('.news')?.remove()
+  if (v) document.querySelector('.side .foot').prepend(h('button.news', { onclick: site }, icon(Download), h('span', T(`نسخة جديدة: ${v}`, `New version: ${v}`))))
+}
+/** Pictures and files that no page, earlier version or daily copy names any more. */
+async function unused() {
+  const fail = () => toast(T('تعذّر فحص كل الصفحات، فلم يُحذف شيء.', 'Not every page could be checked, so nothing was deleted.'))
+  if (!(await flush()).every(Boolean)) return fail()
+  const s = await host('unused').catch(() => null)
+  if (!s) return fail()
+  if (!s.count) return toast(T('لا توجد ملفات غير مستعملة.', 'There are no unused files.'))
+  toast(T(`مساحة الملفات غير المستعملة: ${fmtSize(s.size)}. لا يمكن إرجاعها بعد الحذف.`, `Unused files take ${fmtSize(s.size)}. They cannot be brought back once deleted.`), { label: T('احذفها', 'Delete them'), run: async () => {
+    if (!(await flush()).every(Boolean)) return fail()
+    const d = await host('unused', { clean: 1 }).catch(() => null)
+    if (!d) return fail()
+    sessionStorage.freed = d.size
+    location.reload() // Undo must not bring back a card whose picture is gone
+  } }, true)
 }
 const KEYS = [
   [T('في كل مكان', 'Everywhere'), ['Ctrl Z', T('تراجع', 'Undo')], ['Ctrl Y', T('إعادة', 'Redo')], ['Ctrl K', T('البحث في كل شيء', 'Search everything')], ['Ctrl Alt N', T('ملاحظة سريعة من أي برنامج', 'Quick note from any app')], ['Ctrl N', T('صفحة جديدة', 'New page')], ['Ctrl Shift N', T('لوحة جديدة', 'New board')], ['Ctrl [ ]', T('رجوع وتقدّم', 'Back and forward')], ['Ctrl \\', T('القائمة الجانبية', 'Sidebar')], ['Ctrl Shift L', T('فاتح أو داكن', 'Light or dark')]],
-  [T('في اللوحة', 'On a board'), [T('سحب مع مفتاح المسافة', 'Space + drag'), T('تحريك اللوحة', 'Move the board')], [T('عجلة مع Ctrl', 'Ctrl + wheel'), T('تكبير وتصغير', 'Zoom')], ['Z', T('عرض كل اللوحة', 'Fit the board')], ['Ctrl 0', T('الحجم الأصلي', 'Actual size')], ['Enter', T('فتح البطاقة أو الكتابة فيها', 'Open or write in the card')], ['Delete', T('حذف المحدد', 'Delete the selection')], ['Ctrl D', T('تكرار', 'Duplicate')], ['Ctrl A', T('تحديد الكل', 'Select all')], [T('سحب مع Alt', 'Alt + drag'), T('سحب نسخة', 'Drag a copy')], [T('سحب مع Ctrl', 'Ctrl while dragging'), T('بلا محاذاة', 'No snapping')], ['Ctrl Enter', T('الملاحظة التالية', 'Next note')], ['Ctrl Shift ↑ ↓', T('إلى الأمام أو الخلف', 'Forward or back')]],
+  [T('في اللوحة', 'On a board'), [T('سحب مع مفتاح المسافة', 'Space + drag'), T('تحريك اللوحة', 'Move the board')], [T('عجلة مع Ctrl', 'Ctrl + wheel'), T('تكبير وتصغير', 'Zoom')], ['Z', T('عرض كل اللوحة', 'Fit the board')], ['Ctrl 0', T('الحجم الأصلي', 'Actual size')], ['Tab', T('البطاقة التالية', 'Next card')], ['Enter', T('فتح البطاقة أو الكتابة فيها', 'Open or write in the card')], ['Delete', T('حذف المحدد', 'Delete the selection')], ['Ctrl D', T('تكرار', 'Duplicate')], ['Ctrl A', T('تحديد الكل', 'Select all')], [T('سحب مع Alt', 'Alt + drag'), T('سحب نسخة', 'Drag a copy')], [T('سحب مع Ctrl', 'Ctrl while dragging'), T('بلا محاذاة', 'No snapping')], ['Ctrl Enter', T('الملاحظة التالية', 'Next note')], ['Ctrl Shift ↑ ↓', T('إلى الأمام أو الخلف', 'Forward or back')]],
   [T('في الكتابة', 'While writing'), ['/', T('إضافة عنصر', 'Insert')], [T('@ أو \u2066[[\u2069', '@ or [['), T('ربط صفحة', 'Link a page')], ['Ctrl Shift 0-8', T('تغيير نوع السطر', 'Turn into')], ['Ctrl Shift ↑ ↓', T('نقل السطر', 'Move the block')], ['Ctrl D', T('تكرار السطر', 'Duplicate')], ['Ctrl /', T('خيارات السطر', 'Block options')], ['Ctrl Enter', T('علامة صح للمهمة', 'Check the to-do')], ['Ctrl K', T('رابط على النص المحدد', 'Link on the selected text')]],
   [T('في الجدول', 'In a table'), ['← ↑ ↓ →', T('التنقل بين الخلايا', 'Move between cells')], ['Enter', T('الكتابة في الخلية', 'Write in the cell')], ['Tab', T('الخلية التالية', 'Next cell')], ['Esc', T('الخروج بلا حفظ التعديل', 'Leave without keeping the change')], ['Delete', T('مسح الخلية', 'Clear the cell')], ['Ctrl F', T('البحث في الجدول', 'Search the table')]],
 ]
@@ -259,4 +287,7 @@ show()
 if (!cur && pages.size) goHome()
 if (bad.length) toast(T(`تعذّرت قراءة هذه الملفات: ${bad.join('، ')}. لم يتغيّر فيها شيء، وقد تجد نسخة سليمة منها في النسخ الاحتياطية.`, `Could not read: ${bad.join(', ')}. The files are untouched; a backup may hold a good copy.`), { label: T('استرجعها', 'Restore them'), run: backupBox }, true)
 restored()
+if (sessionStorage.freed) { toast(T('المساحة التي رجعت: ', 'Space freed: ') + fmtSize(+sessionStorage.freed)); delete sessionStorage.freed }
+setTimeout(checkNews, 1500)
+setInterval(checkNews, 36e5)
 performance.mark('ready')
