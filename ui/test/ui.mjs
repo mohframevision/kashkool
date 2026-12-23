@@ -45,7 +45,7 @@ await ok('colour, duplicate, delete', async () => {
   await p.keyboard.press('Delete'); await saved(() => board().cards.length === k)
 })
 await ok('arrow between cards', async () => {
-  const k = board().lines.length; await p.click('.card:has-text("السرعة من الكيبورد")')
+  const k = board().lines.length; await p.click('.card:has-text("عمل أسرع بلوحة المفاتيح")')
   const [x, y] = await center('.card.sel > .cn'), [tx, ty] = await center('.card:has-text("مهامي")')
   await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(tx, ty, { steps: 8 }); await wait(40); await p.mouse.up(); await saved(() => board().lines.length === k + 1)
 })

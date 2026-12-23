@@ -17,6 +17,6 @@ export async function start(port = +process.env.PORT || 9377) {
   page.on('pageerror', e => errors.push(e.stack ?? e.message))
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
   await page.waitForFunction(() => performance.getEntriesByName('ready').length, null, { timeout: 15000 })
-  return { proc, browser, page, errors, ms: Math.round(performance.now() - t0), stop: async () => { await browser.close().catch(() => {}); const gone = new Promise(r => proc.once('exit', r)); proc.kill(); await gone; await new Promise(r => setTimeout(r, 1000)) } }
+  return { proc, browser, page, errors, ms: Math.round(performance.now() - t0), stop: async () => { await browser.close().catch(() => {}); if (proc.exitCode === null && proc.signalCode === null) { const gone = new Promise(r => proc.once('exit', r)); proc.kill(); await gone } await new Promise(r => setTimeout(r, 1000)) } }
 }
 export const cleanup = () => { try { rmSync(dir, { recursive: true, force: true }) } catch {} }

@@ -43,7 +43,7 @@ export async function backupBox() {
     } }, a, b || '', h('button.pri', ok))
   }
   const wrongWord = () => T('كلمة السر غير صحيحة.', 'That password is wrong.')
-  const setWord = (word, change) => run('save', T('يقفل النسخة الآن. قد يأخذ هذا وقتاً إذا كانت ملفاتك كبيرة.', 'Locking the backup. This can take a while if your files are large.'), e => e.message === 'password' ? wrongWord() : noPlace(), async () => { await host('backup', { word, change: +(change === true) }); await save() })()
+  const setWord = (word, change) => run('save', T('جارٍ قفل النسخة… قد يستغرق ذلك وقتاً إذا كانت ملفاتك كبيرة.', 'Locking the backup. This can take a while if your files are large.'), e => e.message === 'password' ? wrongWord() : noPlace(), async () => { await host('backup', { word, change: +(change === true) }); await save() })()
   const newWord = change => {
     say.textContent = ''
     const f = wordForm(change ? T('غيّرها', 'Change it') : T('اقفلها', 'Lock it'), true, w => setWord(w, change))
@@ -53,7 +53,7 @@ export async function backupBox() {
   }
   const noPlace = () => T('تعذّر الحفظ في هذا المكان. تأكد أن القرص متصل وفيه مساحة كافية، ثم جرّب مرة أخرى.', 'Could not save there. Check that the disk is connected and has enough space, then try again.')
   const save = async () => { if (!(await flush()).every(Boolean)) throw Error('unsaved'); await host('backup', { now: 1 }) }
-  const saving = T('يحفظ النسخة الآن. يمكنك إغلاق هذه النافذة ومتابعة عملك.', 'Saving the backup. You can close this and go on working.')
+  const saving = T('جارٍ حفظ النسخة… يمكنك إغلاق هذه النافذة ومتابعة عملك.', 'Saving the backup. You can close this and go on working.')
   const now = run('save', saving, noPlace, save)
   const pick = run('save', '', e => e.message === 'inside' ? T('هذا المكان داخل مجلد كشكول نفسه. اختر مكاناً آخر.', 'That is inside Kashkool’s own folder. Choose another place.') : noPlace(), async () => {
     const was = (await host('backup')).folder, s = await host('backup', { pick: 1 })
@@ -64,17 +64,17 @@ export async function backupBox() {
     const s = await host('backup')
     if (!s.folder) return top.replaceChildren(
       h('p', T('يحفظ كشكول كل صفحاتك وصورك وملفاتك في مكان ثانٍ أيضاً، فلا يضيع شيء إذا تعطّل هذا الجهاز.', 'Kashkool also keeps all your pages, pictures and files in a second place, so nothing is lost if this computer fails.')),
-      h('p.muted', T('اختر قرصاً خارجياً، أو مجلداً يتزامن مع خدمة سحابية عندك.', 'Choose an external disk, or a folder that your cloud service syncs.')),
+      h('p.muted', T('اختر قرصاً خارجياً، أو مجلداً يتزامن مع خدمة سحابية تستخدمها.', 'Choose an external disk, or a folder that your cloud service syncs.')),
       h('div.acts2', h('button.pri', { onclick: pick }, T('اختر المكان', 'Choose the place'))))
-    const line = !s.here ? h('p.warn', T('المكان غير متصل الآن. وصّل القرص، وسيكمل كشكول وحده.', 'That place is not connected now. Connect the disk and Kashkool will go on by itself.'))
+    const line = !s.here ? h('p.warn', T('المكان غير متصل الآن. وصّل القرص، وسيكمل كشكول الحفظ تلقائياً.', 'That place is not connected now. Connect the disk and Kashkool will go on by itself.'))
       : h('p', s.at ? T('آخر نسخة: ', 'Last backup: ') + when(s.at) + (s.changed ? '' : T('، ولم يتغيّر شيء بعدها.', ', and nothing has changed since.')) : T('لم تُحفظ أي نسخة بعد.', 'Nothing saved yet.'))
     top.replaceChildren(
       h('p.where', { dir: 'ltr' }, s.folder), line,
       s.shut ? h('p.warn', T('هذا المكان مقفل بكلمة سر. اكتبها ليكمل كشكول الحفظ فيه.', 'This place is locked with a password. Type it so Kashkool can go on saving there.')) : s.locked ? h('p', s.at ? T('النسخة مقفلة بكلمة سر.', 'The backup is locked with a password.') : T('لم يكتمل القفل بعد. اضغط «احفظ الآن» ليكتمل.', 'Locking is not finished. Press “Save now” to finish it.')) : '',
       s.shut && s.here ? wordForm(T('افتح', 'Unlock'), false, setWord) : '',
-      s.missed ? h('p.warn', T(`لم يُنسخ ${nFiles(s.missed)}. قد يكون القرص ممتلئاً، أو الملف أكبر مما يقبله.`, `${nFiles(s.missed)} could not be copied. The disk may be full, or a file may be larger than it accepts.`)) : '',
+      s.missed ? h('p.warn', T(`ملفات لم تُنسخ: ${s.missed}. قد يكون القرص ممتلئاً، أو الملف أكبر مما يقبله.`, `${nFiles(s.missed)} could not be copied. The disk may be full, or a file may be larger than it accepts.`)) : '',
       s.same ? h('p.warn', T('هذا المكان على القرص نفسه الذي فيه كشكول. إذا تعطّل القرص ضاعت النسختان، إلا إذا كان المجلد يتزامن مع خدمة سحابية.', 'This is the same disk Kashkool is on. If it fails, both copies are lost, unless a cloud service syncs the folder.')) : '',
-      h('p.muted', T('يحفظ كشكول وحده كل ساعة إذا تغيّر شيء، ويحتفظ بآخر 30 يوماً وبالنسخ السابقة لكل صفحة.', 'Kashkool saves by itself every hour when something changed, and keeps the last 30 days and the earlier versions of each page.')),
+      h('p.muted', T('يحفظ كشكول نسخة تلقائياً كل ساعة إذا تغيّر شيء، ويحتفظ بنسخ آخر 30 يوماً وبالنسخ السابقة لكل صفحة.', 'Kashkool saves by itself every hour when something changed, and keeps the last 30 days and the earlier versions of each page.')),
       h('div.acts2', h('button.pri', { onclick: now, disabled: !s.here || s.shut }, T('احفظ الآن', 'Save now')), !s.locked && !s.shut ? h('button.tag', { onclick: () => newWord(false), disabled: !s.here }, T('اقفلها بكلمة سر', 'Lock with a password')) : '', s.locked && !s.shut ? h('button.tag', { onclick: () => newWord(true), disabled: !s.here }, T('غيّر كلمة السر', 'Change the password')) : '', h('button.tag', { onclick: pick }, T('غيّر المكان', 'Change the place')), h('button.tag', { title: T('تبقى النسخ المحفوظة في مكانها', 'The copies already saved stay there'), onclick: run('off', '', noPlace, () => host('backup', { off: 1 })) }, T('أوقفها', 'Turn off'))))
   }
 
@@ -82,13 +82,13 @@ export async function backupBox() {
     const all = await host('backups', arg)
     if (!all) return // the folder window was closed
     const other = h('button.tag', { onclick: look({ pick: 1 }) }, T('ابحث في مكان آخر', 'Look in another place'))
-    days.replaceChildren(h('h2', T('ارجع من نسخة', 'Restore from a backup')),
+    days.replaceChildren(h('h2', T('استرجاع من نسخة احتياطية', 'Restore from a backup')),
       h('p.muted', T('لا يحذف الاسترجاع شيئاً. تعود الصفحات الناقصة، ويبقى الأحدث من كل صفحة، وتجد الأقدم في «النسخ السابقة».', 'Restoring deletes nothing. Missing pages come back, the newest of each page stays, and the older one joins its earlier versions.')),
-      all.length ? h('div.days', all.map(o => h('button', { onclick: back(o.n) }, h('span', fmtDate(new Date(o.day + 'T12:00'), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })), h('small', { dir: 'auto' }, o.here ? T('في هذا الجهاز، بلا الصور', 'On this computer, without pictures') : o.from), h('b', T('استرجع', 'Restore'))))) : h('p', T('لا توجد نسخ هنا.', 'There are no backups here.')),
+      all.length ? h('div.days', all.map(o => h('button', { onclick: back(o.n) }, h('span', fmtDate(new Date(o.day + 'T12:00'), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })), h('small', { dir: 'auto' }, o.here ? T('على هذا الجهاز، من دون الصور', 'On this computer, without pictures') : o.from), h('b', T('استرجع', 'Restore'))))) : h('p', T('لا توجد نسخ هنا.', 'There are no backups here.')),
       h('div.acts2', other))
   }
   const look = arg => run('look', '', () => T('تعذّرت قراءة هذا المكان.', 'Could not read that place.'), () => offer(arg))
-  const back = (n, word) => run('restore', T('يسترجع النسخة الآن. لا تغلق كشكول.', 'Restoring. Do not close Kashkool.'), e => {
+  const back = (n, word) => run('restore', T('جارٍ استرجاع النسخة… لا تغلق كشكول.', 'Restoring. Do not close Kashkool.'), e => {
     if (e.message === 'password') {
       days.querySelector('.word')?.remove()
       const f = wordForm(T('استرجع', 'Restore'), false, w => back(n, w)())
@@ -116,7 +116,7 @@ export function restored() {
   delete sessionStorage.restored
   if (!r) return
   if (r.broken) return toast(T('لم يكتمل الاسترجاع، ولم يُحذف شيء. تأكد أن القرص متصل ثم جرّب مرة أخرى.', 'The restore did not finish. Nothing was deleted. Check that the disk is connected and try again.'), { label: T('افتح', 'Open'), run: backupBox }, true)
-  const said = [r.added && T(`صفحات عادت: ${r.added}`, `${nPages(r.added)} came back`), r.newer && T(`صفحات أُخذ الأحدث منها: ${r.newer}`, `${nPages(r.newer)} replaced by a newer one`), r.older && T(`صفحات بقيت كما هي، وأقدمها في «النسخ السابقة»: ${r.older}`, `${nPages(r.older)} left as is, with the older one in earlier versions`), r.missed && T(`ملفات تعذّرت قراءتها: ${r.missed}`, `${nFiles(r.missed)} could not be read`)].filter(Boolean)
+  const said = [r.added && T(`صفحات عادت: ${r.added}`, `${nPages(r.added)} came back`), r.newer && T(`صفحات حلّت محلها نسخ أحدث: ${r.newer}`, `${nPages(r.newer)} replaced by a newer one`), r.older && T(`صفحات بقيت كما هي، ونسخها الأقدم في «النسخ السابقة»: ${r.older}`, `${nPages(r.older)} left as is, with the older one in earlier versions`), r.missed && T(`ملفات تعذّرت قراءتها: ${r.missed}`, `${nFiles(r.missed)} could not be read`)].filter(Boolean)
   toast(said.length ? said.join(T('، ', ', ')) + '.' : T('كل ما في النسخة موجود عندك.', 'Everything in that backup is already here.'), null, !!r.missed)
 }
 onHost('late', () => toast(T('لم تُحفظ نسخة احتياطية منذ أسبوع. وصّل القرص، أو غيّر المكان.', 'Nothing has been backed up for a week. Connect the disk, or change the place.'), { label: T('افتح', 'Open'), run: backupBox }, true))

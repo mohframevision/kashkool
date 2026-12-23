@@ -44,7 +44,7 @@ await ok('restore takes what is newer there, and mends a damaged page', async ()
   const id = titled('والقرص غائب').id, f = join(dir, 'pages', kept + '.json'), old = JSON.parse(readFileSync(f, 'utf8')); await wait(600)
   writeFileSync(f, J({ ...old, updated: 1000, title: 'نسخة قديمة جداً' })); writeFileSync(join(dir, 'pages', id + '.json'), '{"id": مقطوع')
   await a.stop(); a = await start(PORT + 1); p = a.page; k = p.keyboard; await p.waitForSelector('.toast:has-text("تعذّرت قراءة")'); await p.click('.toast button'); await p.waitForSelector('.backup h2'); await p.click('.backup button:has-text("ابحث في مكان آخر")'); await p.click('.days button:has-text("Kashkool backup")')
-  await p.waitForSelector('.toast:has-text("أُخذ الأحدث منها: 1")'); assert(J(titled('والقرص غائب').body).includes('كلام')); assert(titled('تقرير')); assert(existsSync(join(dir, 'pages', id + '.json.bad'))); assert(!titled('نسخة قديمة جداً'))
+  await p.waitForSelector('.toast:has-text("حلّت محلها نسخ أحدث: 1")'); assert(J(titled('والقرص غائب').body).includes('كلام')); assert(titled('تقرير')); assert(existsSync(join(dir, 'pages', id + '.json.bad'))); assert(!titled('نسخة قديمة جداً'))
 })
 await ok('a new computer: an empty library gets everything', async () => {
   await a.stop(); for (const d of ['pages', 'assets', 'versions', 'backups']) rmSync(join(dir, d), { recursive: true, force: true }); writeFileSync(join(box, 'assets', 'bad.exe'), 'x'); mkdirSync(join(disk, 'غيره'))

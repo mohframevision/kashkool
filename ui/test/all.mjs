@@ -49,7 +49,7 @@ await ok('card menu: edit, front, back, lock, unlock, duplicate', async () => {
   const m = async t => { await card('أولى').click({ button: 'right' }); await item(t) }
   await card('أولى').click({ button: 'right' }); await shot('card-menu'); await item('إلى الأمام'); await saved(() => me().z === Math.max(...z()) && z().filter(x => x === me().z).length === 1)
   await m('إلى الخلف'); await saved(() => me().z === Math.min(...z()) && z().filter(x => x === me().z).length === 1)
-  await m('اقفل مكانها'); await saved(() => me().lock); await k.press('Delete'); await said('المقفلة'); assert(me())
+  await m('اقفلها في مكانها'); await saved(() => me().lock); await k.press('Delete'); await said('المقفلة'); assert(me())
   await lab('افتح القفل', '.selbar'); await saved(() => !me().lock)
   await m('عدّل'); await k.type(' زيادة'); await k.press('Escape'); await saved(() => JSON.stringify(me()).includes('زيادة'))
   await m('كرّر'); await saved(() => cards().length === 3); await k.press('Control+z'); await saved(() => cards().length === 2)
@@ -93,7 +93,7 @@ await make('Control+n', 'كتابة')
 const D = () => JSON.stringify(body('كتابة')), types = () => body('كتابة').content.map(x => x.type), W = p.locator('.sheet .ProseMirror')
 const slash = async t => { await k.type('/' + t); await p.waitForSelector('.slash button'); await wait(40); await k.press('Enter'); await wait(40) }
 await ok('every line of the insert list', async () => {
-  for (const [t, type, leave] of [['عنوان متوسط', 'heading', 1], ['مرقمة', 'orderedList', 2], ['اقتباس', 'blockquote', 2], ['كود', 'codeBlock', 3], ['تنبيه', 'callout', 2], ['فاصل', 'horizontalRule', 0]]) {
+  for (const [t, type, leave] of [['عنوان متوسط', 'heading', 1], ['مرقمة', 'orderedList', 2], ['اقتباس', 'blockquote', 2], ['شيفرة', 'codeBlock', 3], ['تنبيه', 'callout', 2], ['فاصل', 'horizontalRule', 0]]) {
     await slash(t); if (leave) await k.type('نص ' + t); await saved(() => types().includes(type), type); for (let i = 0; i < leave; i++) await k.press('Enter'); console.log('     ', t, '→', await saved(() => types().join(' ')))
   }
   await shot('all-blocks')
@@ -105,7 +105,7 @@ await ok('sub-page, sub-board and data table from the list open and keep a link'
 const mark = async (name, m) => { await p.waitForSelector('.bubble:visible'); await lab(name, '.bubble'); await saved(() => D().includes(`"type":"${m}"`), m) }
 await ok('the bar over chosen words: all marks and a link', async () => {
   await W.press('Control+End'); await k.press('Enter'); await k.type('كلمة'); await k.press('Shift+Home'); for (const [t, m] of [['عريض', 'bold'], ['مائل', 'italic'], ['تحته خط', 'underline'], ['مشطوب', 'strike'], ['تظليل', 'highlight']]) await mark(t, m)
-  await shot('bubble'); await lab('رابط', '.bubble'); await answer('example.com'); await saved(() => D().includes('"href":"https://example.com"')); await wait(150); await lab('رابط', '.bubble'); await answer(''); await saved(() => !D().includes('"href":"https://example.com"')); await wait(150); await lab('كود', '.bubble'); await saved(() => D().includes('"type":"code"')); await k.press('End')
+  await shot('bubble'); await lab('رابط', '.bubble'); await answer('example.com'); await saved(() => D().includes('"href":"https://example.com"')); await wait(150); await lab('رابط', '.bubble'); await answer(''); await saved(() => !D().includes('"href":"https://example.com"')); await wait(150); await lab('شيفرة', '.bubble'); await saved(() => D().includes('"type":"code"')); await k.press('End')
 })
 await ok('simple table: delete row, column, table', async () => {
   await W.press('Control+End'); await k.press('Enter'); await slash('جدول بسيط'); const t = () => body('كتابة').content.find(x => x.type === 'table'); await saved(() => t().content.length === 3)
@@ -148,7 +148,7 @@ const newRow = async t => { await p.click('.tbar button:has-text("صف جديد"
 await ok('table: all column types take and refuse values', async () => {
   await lab('أضف عموداً'); const t = await p.locator('.menu.pop span').allInnerTexts(), f = r => t.find(x => r.test(x)); console.log('     ', t.join(' | ')); await k.press('Escape')
   const first = T().rows.length; assert.equal(first, 0); await newRow('حليب'); await newRow('خبز')
-  for (const [r, n] of [[/^رقم/, 'سعر'], [/خيار واحد/, 'قسم'], [/خيارات|وسوم/, 'وسوم'], [/صح|مربع/, 'تم'], [/رابط/, 'موقع'], [/تاريخ/, 'يوم']]) await col(f(r), n)
+  for (const [r, n] of [[/^رقم/, 'سعر'], [/خيار واحد/, 'قسم'], [/خيارات|وسوم/, 'وسوم'], [/خانة/, 'تم'], [/رابط/, 'موقع'], [/تاريخ/, 'يوم']]) await col(f(r), n)
   const type = async (r, n, v) => { await cell(r, i(n)).click(); await k.type(v); await k.press('Enter'); await k.press('Escape') }
   await type(0, 'سعر', '١٢٫٥'); await saved(() => val(0, 'سعر') === 12.5); await type(1, 'سعر', '3'); await saved(() => val(1, 'سعر') === 3); await type(1, 'سعر', 'كلام'); await said('لم أستطع قراءة'); assert.equal(val(1, 'سعر'), 3)
   await cell(0, i('قسم')).click(); await k.type('ألبان'); await k.press('Enter'); await saved(() => colOf('قسم').opts[0]?.name === 'ألبان'); await k.press('Escape')
@@ -161,7 +161,7 @@ await ok('option: rename, delete', async () => {
 await ok('sort both ways, remove; filter, remove; search with no result', async () => {
   const names = async (...w) => { await wait(60); assert.deepEqual(await p.locator('.trow[data-row]').evaluateAll(r => r.map(x => x.querySelector('.td span')?.innerText)), w) }
   await colMenu('سعر', 'رتّب تصاعدياً'); await names('خبز', 'حليب'); await colMenu('سعر', 'رتّب تنازلياً'); await names('حليب', 'خبز'); await p.click('[title="أزل الترتيب"]'); await saved(() => !T().sort)
-  await colMenu('قسم', 'اعرض قيمة محددة فقط'); await item('أجبان'); await names('حليب'); await shot('filter'); await p.click('[title="أزل التصفية"]'); await colMenu('تم', 'اعرض قيمة محددة فقط'); await item('بلا صح'); await names('حليب'); await p.click('[title="أزل التصفية"]')
+  await colMenu('قسم', 'اعرض قيمة محددة فقط'); await item('أجبان'); await names('حليب'); await shot('filter'); await p.click('[title="أزل التصفية"]'); await colMenu('تم', 'اعرض قيمة محددة فقط'); await item('غير محدد'); await names('حليب'); await p.click('[title="أزل التصفية"]')
   await p.fill('.find', 'لا يوجد هذا'); await names(); await p.click('[title="امسح البحث"]'); await names('حليب', 'خبز')
 })
 await ok('columns: move, change type with a loss that can be undone, delete and undo', async () => {
@@ -178,7 +178,7 @@ await ok('CSV: export, import, empty, damaged', async () => {
   await p.evaluate(() => { const c = HTMLAnchorElement.prototype.click; window.realA = c; HTMLAnchorElement.prototype.click = function () { if (!this.download) return c.call(this); window.fname = this.download }; const u = URL.createObjectURL; URL.createObjectURL = b => { b.text().then(t => { window.csv = t }); return u.call(URL, b) } })
   await lab('خيارات الجدول'); await item('صدّر إلى ملف'); await p.waitForFunction(() => window.csv); const t = await p.evaluate(() => window.csv); assert(t.includes('حليب') && t.includes('12.5') && t.includes('أجبان') && t.split('\r\n').length === 3, t); assert.equal(await p.evaluate(() => fname), 'جدولي.csv'); await p.evaluate(() => { HTMLAnchorElement.prototype.click = window.realA })
   const f = join(dir, 'x.csv'), imp = async s => { writeFileSync(f, s); await choose(async () => { await lab('خيارات الجدول'); await item('استورد من ملف') }, f) }
-  await imp(t); await said('أُضيفت الصفوف: 2'); await saved(() => T().rows.length === 4); assert.deepEqual(T().rows[2].c, T().rows[0].c); await p.click('.toast button'); await saved(() => T().rows.length === 2)
+  await imp(t); await said('الصفوف المضافة: 2'); await saved(() => T().rows.length === 4); assert.deepEqual(T().rows[2].c, T().rows[0].c); await p.click('.toast button'); await saved(() => T().rows.length === 2)
   await imp(''); await said('الملف فارغ'); await imp('"غير مغلق,1\n2,3'); await wait(300); assert(T().rows.length >= 2)
 })
 const view = t => p.click(`.tabs button:has-text("${t}")`)

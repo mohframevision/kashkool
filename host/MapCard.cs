@@ -12,7 +12,7 @@ static partial class MapCard
     static readonly Dictionary<string, string> Asked = [];
     static (string tiles, string search)? servers;
 
-    static MapCard() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("Kashkool/1.2 (+https://torilu.com)"); // the map service asks every app to name itself
+    static MapCard() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("Kashkool/1.2.1 (+https://torilu.com)"); // the map service asks every app to name itself
 
     /// A small file from the app's own site.
     public static async Task<string> Get(string url) { using var stop = new CancellationTokenSource(4000); return await Http.GetStringAsync(url, stop.Token); }

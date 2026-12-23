@@ -91,7 +91,7 @@ const commands = [
   [Minus, T('خط فاصل', 'Divider'), 'divider hr فاصل', cmd(c => c.setHorizontalRule())],
   [ImageIcon, T('صورة', 'Image'), 'image صوره', async (ed, range) => { const late = ed.storage.host?.onLate; ed.chain().focus().deleteRange(range).run(); insertImages(ed, await pickImages(), null, late) }, 1],
   [TableIcon, T('جدول بسيط', 'Simple table'), 'table جدول', cmd(c => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true })), 1],
-  [SquareCode, T('كود', 'Code block'), 'code كود', cmd(c => c.setCodeBlock())],
+  [SquareCode, T('شيفرة', 'Code block'), 'code كود شيفرة', cmd(c => c.setCodeBlock())],
   [FilePlus2, T('صفحة فرعية', 'Sub-page'), 'page صفحه', child('doc'), 1],
   [PanelsTopLeft, T('لوحة فرعية', 'Sub-board'), 'board لوحه', child('board'), 1],
   [TableProperties, T('جدول بيانات', 'Database table'), 'database بيانات جدول', child('table'), 1],
@@ -260,7 +260,7 @@ export function insertImages(ed, imgs, pos, late) {
 }
 
 function bubble(getEd) {
-  const marks = [[Bold, T('عريض', 'Bold'), 'bold'], [Italic, T('مائل', 'Italic'), 'italic'], [Underline, T('تحته خط', 'Underline'), 'underline'], [Strikethrough, T('مشطوب', 'Strikethrough'), 'strike'], [Highlighter, T('تظليل', 'Highlight'), 'highlight'], [Code, T('كود', 'Code'), 'code']]
+  const marks = [[Bold, T('عريض', 'Bold'), 'bold'], [Italic, T('مائل', 'Italic'), 'italic'], [Underline, T('تحته خط', 'Underline'), 'underline'], [Strikethrough, T('مشطوب', 'Strikethrough'), 'strike'], [Highlighter, T('تظليل', 'Highlight'), 'highlight'], [Code, T('شيفرة', 'Code'), 'code']]
   const btns = marks.map(([i, l, m]) => Object.assign(ibtn(i, l, () => getEd().chain().focus().toggleMark(m).run()), { mark: m }))
   const link = Object.assign(ibtn(Link, T('رابط', 'Link'), () => askLink(getEd())), { mark: 'link' })
   const el = h('div.bubble', { onpointerdown: e => e.preventDefault() }, btns, link)

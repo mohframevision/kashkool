@@ -63,7 +63,7 @@ function show() {
     // Leaving takes the place of the list in the way back, so Back does not return to it.
     live = mountHistory(view, q, { mount: (box, v) => MOUNT[v.type](box, v, () => {}, () => {}), go: to => { history.replaceState(null, '', '#' + to); show() } })
   }
-  else view.append(h('div.blank', h('h1', [...pages.values()].some(q => !q.trashed) ? T('هذه الصفحة حُذفت', 'This page was deleted') : T('كشكولك فارغ', 'Your Kashkool is empty')), h('p', T('ابدأ بصفحة للكتابة، أو لوحة لترتيب الأفكار، أو جدول للمتابعة.', 'Start with a page to write, a board to arrange ideas, or a table to keep track.')), h('div', newButtons())))
+  else view.append(h('div.blank', h('h1', [...pages.values()].some(q => !q.trashed) ? T('حُذفت هذه الصفحة', 'This page was deleted') : T('كشكولك فارغ', 'Your Kashkool is empty')), h('p', T('ابدأ بصفحة للكتابة، أو لوحة لترتيب الأفكار، أو جدول للمتابعة.', 'Start with a page to write, a board to arrange ideas, or a table to keep track.')), h('div', newButtons())))
   drawTop(); drawSide()
   list.querySelector('.cur')?.scrollIntoView({ block: 'nearest' })
 }
@@ -106,7 +106,7 @@ function pageMenu(p, at) {
     { icon: Palette, label: T('الأيقونة واللون', 'Icon and colour'), run: () => pickIcon(at, p) },
     { icon: Copy, label: T('كرّر', 'Duplicate'), run: () => { flush(); open(duplicate(p).id) } },
     { icon: FilePlus2, label: T('أضف داخلها', 'Add inside'), run: () => newMenu(at, p.id) },
-    { icon: LayoutTemplate, label: p.template ? T('أزلها من القوالب', 'Remove from templates') : T('احفظها قالباً', 'Save as a template'), run: () => { p.template = !p.template; save(p, false); if (p.template) toast(T('أصبحت قالباً، وتجدها في زر «جديد».', 'Saved as a template. Find it under New.')) } },
+    { icon: LayoutTemplate, label: p.template ? T('أزلها من القوالب', 'Remove from templates') : T('احفظها قالباً', 'Save as a template'), run: () => { p.template = !p.template; save(p, false); if (p.template) toast(T('أصبحت الصفحة قالباً، وستجدها عند الضغط على «جديد».', 'Saved as a template. Find it under New.')) } },
     { icon: History, label: T('النسخ السابقة', 'Earlier versions'), run: () => open('old-' + p.id) },
     p === cur && { icon: FileDown, label: T('احفظها بصيغة بي دي إف', 'Save as PDF'), run: () => pdf(p) },
     '-',
@@ -190,7 +190,7 @@ function mountTrash() {
   const all = [...pages.values()].filter(p => p.trashed).sort((a, b) => b.trashed - a.trashed)
   const forever = (ps, at, label) => menu(at, [{ icon: Trash2, label, danger: true, run: () => { ps.filter(p => p.trashed).forEach(destroy); show() } }])
   view.append(h('div.scroll', h('div.sheet.bin', h('h1.title', T('المحذوفات', 'Trash')),
-    all.length ? h('button.tag', { onclick: e => forever(all, e.currentTarget, T('احذفها كلها نهائياً، بلا رجوع', 'Delete everything for good, no undo')) }, T('أفرغ المحذوفات', 'Empty trash')) : h('p.muted', T('لا شيء هنا. الصفحات المحذوفة تبقى هنا حتى تفرغ المحذوفات بنفسك.', 'Nothing here. Deleted pages wait here until you empty the trash yourself.')),
+    all.length ? h('button.tag', { onclick: e => forever(all, e.currentTarget, T('احذفها كلها نهائياً، بلا رجوع', 'Delete everything for good, no undo')) }, T('أفرغ المحذوفات', 'Empty trash')) : h('p.muted', T('لا توجد صفحات محذوفة. تبقى الصفحات هنا بعد حذفها حتى تُفرغ المحذوفات بنفسك.', 'Nothing here. Deleted pages wait here until you empty the trash yourself.')),
     all.map(p => h('div.binrow', icon(pageIcon(p)), h('span', { dir: 'auto' }, titleOf(p)), h('small', fmtDate(p.trashed)), h('button.tag', { onclick: () => { restore(p); open(p.id) } }, icon(Undo2, 14), T('أرجعها', 'Restore')), ibtn(Trash2, T('احذفها نهائياً', 'Delete for good'), e => forever([p], e.currentTarget, T('احذفها نهائياً، بلا رجوع', 'Delete for good, no undo'))))))))
 }
 
@@ -207,8 +207,8 @@ function settings(at) {
     { icon: HardDriveDownload, label: T('النسخة الاحتياطية', 'Backup'), run: backupBox },
     { icon: Trash2, label: T('احذف الملفات غير المستعملة', 'Delete unused files'), run: unused },
     { icon: Keyboard, label: T('الاختصارات', 'Shortcuts'), run: () => shortcuts(at) }, '-',
-    { icon: Download, label: T('أخبرني بالنسخ الجديدة', 'Tell me about new versions'), on: news, run: () => { localStorage.news = news ? 'off' : ''; checkNews() } },
-    { icon: Info, label: T('كشكول 1.2، وأخطاؤه المعروفة', 'Kashkool 1.2 and its known mistakes'), run: site },
+    { icon: Download, label: T('أخبرني بالإصدارات الجديدة', 'Tell me about new versions'), on: news, run: () => { localStorage.news = news ? 'off' : ''; checkNews() } },
+    { icon: Info, label: T('كشكول 1.2.1، وأخطاؤه المعروفة', 'Kashkool 1.2.1 and its known mistakes'), run: site },
   ])
 }
 const site = () => host('open', { url: T('https://torilu.com/100.html', 'https://torilu.com/en/100.html') })
@@ -219,7 +219,7 @@ async function checkNews() {
   const v = on && await host('news', { ask: +ask, known: localStorage.newest ?? '' }).catch(() => '')
   if (on) localStorage.newest = v
   document.querySelector('.news')?.remove()
-  if (v) document.querySelector('.side .foot').prepend(h('button.news', { onclick: site }, icon(Download), h('span', T(`نسخة جديدة: ${v}`, `New version: ${v}`))))
+  if (v) document.querySelector('.side .foot').prepend(h('button.news', { onclick: site }, icon(Download), h('span', T(`إصدار جديد: ${v}`, `New version: ${v}`))))
 }
 // A copied picture may be pasted after its page is gone, so the last copy counts as a use of it.
 for (const t of ['copy', 'cut']) addEventListener(t, e => { const d = e.clipboardData; if (d.types.length) localStorage.copied = [...d.types].filter(k => k !== 'Files').flatMap(k => d.getData(k).match(/[0-9a-f]{32}\.[a-z0-9]{1,10}/g) ?? []).join(' ') })
@@ -291,7 +291,7 @@ show()
 if (!cur && pages.size) goHome()
 if (bad.length) toast(T(`تعذّرت قراءة هذه الملفات: ${bad.join('، ')}. لم يتغيّر فيها شيء، وقد تجد نسخة سليمة منها في النسخ الاحتياطية.`, `Could not read: ${bad.join(', ')}. The files are untouched; a backup may hold a good copy.`), { label: T('استرجعها', 'Restore them'), run: backupBox }, true)
 restored()
-if (sessionStorage.freed) { toast(T('المساحة التي رجعت: ', 'Space freed: ') + fmtSize(+sessionStorage.freed)); delete sessionStorage.freed }
+if (sessionStorage.freed) { toast(T('المساحة التي أُخليت: ', 'Space freed: ') + fmtSize(+sessionStorage.freed)); delete sessionStorage.freed }
 setTimeout(checkNews, 1500)
 setInterval(checkNews, 36e5)
 performance.mark('ready')

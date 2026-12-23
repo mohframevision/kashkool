@@ -42,7 +42,7 @@ export function mountHistory(root, p, { mount, go }) {
     if (!v) return
     back.disabled = true
     // What is there now becomes a version itself before it is replaced.
-    try { if (!(await flush()).every(Boolean)) throw 0; await host('keep', { page: p.id }) } catch { back.disabled = false; return toast(T('لم أرجع إلى هذه النسخة، لأن الصفحة الحالية لم تُحفظ بعد. جرّب مرة أخرى بعد قليل.', 'Nothing was changed, because the page as it is now could not be saved first. Try again in a moment.')) }
+    try { if (!(await flush()).every(Boolean)) throw 0; await host('keep', { page: p.id }) } catch { back.disabled = false; return toast(T('تعذّر الرجوع إلى هذه النسخة؛ لأن الصفحة الحالية لم تُحفظ بعد. جرّب مرة أخرى بعد قليل.', 'Nothing was changed, because the page as it is now could not be saved first. Try again in a moment.')) }
     if (dead || !pages.has(p.id)) return
     const was = { title: p.title, body: p.body, updated: p.updated }
     const woken = p.type === 'board' ? v.body.cards.map(c => c.t === 'page' && pages.get(c.page)).filter(q => q?.trashed && q.parent === p.id) : []
@@ -80,7 +80,7 @@ export function mountHistory(root, p, { mount, go }) {
     const b = (ms, label) => h('button', { role: 'option', 'data-at': ms, onclick: () => pick(ms) }, label)
     let last = ''
     list.append(b(0, T('الصفحة الآن', 'The page now')), ...all.flatMap(ms => { const d = day(ms), head = d !== last && h('h2', d); last = d; return [head, b(ms, time(ms))].filter(Boolean) }))
-    if (!all.length) list.append(h('p.muted', T('لا توجد نسخ سابقة بعد. يحفظ كشكول واحدة وحده كل عشر دقائق تقريباً أثناء التعديل.', 'No earlier versions yet. Kashkool keeps one by itself about every ten minutes while you edit.')))
+    if (!all.length) list.append(h('p.muted', T('لا توجد نسخ سابقة بعد. يحفظ كشكول نسخة تلقائياً كل عشر دقائق تقريباً في أثناء التعديل.', 'No earlier versions yet. Kashkool keeps one by itself about every ten minutes while you edit.')))
     pick(all[0] ?? 0)
   })()
   return { destroy() { dead = true; on.forEach(([t, f]) => removeEventListener(t, f, true)); view?.destroy() } }

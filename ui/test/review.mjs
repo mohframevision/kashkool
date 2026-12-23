@@ -82,7 +82,7 @@ await ok('cells: a blank row stays blank, a picture erases nothing, line breaks 
   await paste('.tgrid'); await wait(500); assert.equal(val(0).c2, 'أ'); await cell('ص1', 2); await k.press('Escape'); await paste('.tgrid', '05/06/2026 10:30'); await until(() => val(0).c3 === '2026-06-05'); assert.equal(parseCsv('a,b\n,\n1,2').length, 3)
 })
 await ok('import: two columns with one name stay two, and what cannot be read is counted', async () => {
-  const f = join(dir, 'in.csv'); writeFileSync(f, 'الاسم,هاتف,هاتف,يوم\nس,11x,22x,كلام\n\nع,33x,44x,2026-01-02\n'); await p.click('[aria-label="خيارات الجدول"]'); const [c] = await Promise.all([p.waitForEvent('filechooser'), p.click('.menu button:has-text("CSV") >> nth=0')]); await c.setFiles(f); await p.waitForSelector('.toast:has-text("لم أستطع قراءتها: 1")')
+  const f = join(dir, 'in.csv'); writeFileSync(f, 'الاسم,هاتف,هاتف,يوم\nس,11x,22x,كلام\n\nع,33x,44x,2026-01-02\n'); await p.click('[aria-label="خيارات الجدول"]'); const [c] = await Promise.all([p.waitForEvent('filechooser'), p.click('.menu button:has-text("CSV") >> nth=0')]); await c.setFiles(f); await p.waitForSelector('.toast:has-text("تعذّرت قراءتها: 1")')
   await until(() => page('tablet').body.rows.length === 7); const b = page('tablet').body, r = b.rows.find(x => x.c.title === 'س'); assert.equal(b.cols.filter(c => c.name === 'هاتف').length, 2); assert.deepEqual(b.cols.filter(c => c.name === 'هاتف').map(c => r.c[c.id]), ['11x', '22x'])
 })
 console.log(n, 'passed,', bad, 'failed   page errors:', a.errors)

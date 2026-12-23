@@ -33,8 +33,8 @@ const drop = async (id, sel, dy = 0) => { const b = await p.locator(sel).boundin
 
 await ok('news: one line, once a day, off means off', async () => {
   await p.waitForSelector('.news:has-text("9.2")', { timeout: 5000 }); await shot('5-news'); writeFileSync(join(dir, 'news.json'), '{"version":"9.9"}'); await p.reload(); await p.waitForSelector('.news'); await wait(2500); assert.match(await p.textContent('.news'), /9\.2/)
-  await setting('أخبرني بالنسخ'); await p.waitForSelector('.news', { state: 'detached' }); await p.reload(); await wait(2500); assert.equal(await p.locator('.news').count(), 0)
-  for (const v of ['1.1', '1.0.9', 'كلام']) { writeFileSync(join(dir, 'news.json'), J({ version: v })); await p.evaluate(() => { localStorage.asked = 0 }); await setting('أخبرني بالنسخ'); await wait(400); assert.equal(await p.locator('.news').count(), 0, v); await setting('أخبرني بالنسخ'); await wait(200) }
+  await setting('أخبرني بالإصدارات'); await p.waitForSelector('.news', { state: 'detached' }); await p.reload(); await wait(2500); assert.equal(await p.locator('.news').count(), 0)
+  for (const v of ['1.1', '1.0.9', 'كلام']) { writeFileSync(join(dir, 'news.json'), J({ version: v })); await p.evaluate(() => { localStorage.asked = 0 }); await setting('أخبرني بالإصدارات'); await wait(400); assert.equal(await p.locator('.news').count(), 0, v); await setting('أخبرني بالإصدارات'); await wait(200) }
 })
 await ok('a page dropped in text becomes a link there; in code it goes after it', async () => {
   await go('الهدف'); await drop('docbbb', '.prose .ProseMirror > p'); await until(() => J(page('docaaa').body.content[0]).includes('docbbb')); await shot('5-drop')
@@ -54,7 +54,7 @@ await ok('Tab goes card by card as one reads, shows the far one, and leaves at t
 await ok('unused files: only what nothing names; a damaged version stops it', async () => {
   const bad = join(dir, 'versions', 'docbbb'); mkdirSync(bad, { recursive: true }); writeFileSync(join(bad, '5.json.gz'), 'تالف'); await setting('احذف الملفات'); await p.waitForSelector('.toast:has-text("فلم يُحذف شيء")'); rmSync(bad, { recursive: true })
   await go('لوحتي'); await p.evaluate(src => { const dt = new DataTransfer(); dt.setData('text/html', src); document.body.dispatchEvent(new ClipboardEvent('copy', { clipboardData: dt, bubbles: true })) }, img('d')); await setting('احذف الملفات'); await p.waitForSelector('.toast:has-text("1.5")'); await p.evaluate(() => { delete localStorage.copied }); await setting('احذف الملفات'); await p.waitForSelector('.toast:has-text("3.0")'); await shot('5-unused'); assert.equal(readdirSync(join(dir, 'assets')).length, 5)
-  await p.click('.toast button'); await p.waitForSelector('.toast:has-text("المساحة التي رجعت")'); assert.deepEqual(readdirSync(join(dir, 'assets')), ['a', 'b', 'c'].map(hex)); await setting('احذف الملفات'); await p.waitForSelector('.toast:has-text("لا توجد ملفات")')
+  await p.click('.toast button'); await p.waitForSelector('.toast:has-text("المساحة التي أُخليت")'); assert.deepEqual(readdirSync(join(dir, 'assets')), ['a', 'b', 'c'].map(hex)); await setting('احذف الملفات'); await p.waitForSelector('.toast:has-text("لا توجد ملفات")')
 })
 const box = () => join(disk, readdirSync(disk)[0]), all = d => readdirSync(d, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => join(f.parentPath, f.name))
 const openB = async () => { await setting('النسخة الاحتياطية'); await p.waitForSelector('.backup h2') }, idle = () => p.waitForFunction(() => !document.querySelector('.backup .days button:disabled'))

@@ -6,7 +6,7 @@ import { host, recall, remember, save, says } from './store.js'
 import { parseCsv, toCsv } from './csv.js'
 
 const ROW = 38
-const TYPES = { text: [Type, T('نص', 'Text')], number: [Hash, T('رقم', 'Number')], select: [CircleDot, T('خيار واحد', 'Select')], tags: [Tags, T('وسوم', 'Tags')], date: [Calendar, T('تاريخ', 'Date')], check: [CheckSquare, T('مربع صح', 'Checkbox')], url: [Link2, T('رابط', 'Link')] }
+const TYPES = { text: [Type, T('نص', 'Text')], number: [Hash, T('رقم', 'Number')], select: [CircleDot, T('خيار واحد', 'Select')], tags: [Tags, T('وسوم', 'Tags')], date: [Calendar, T('تاريخ', 'Date')], check: [CheckSquare, T('خانة اختيار', 'Checkbox')], url: [Link2, T('رابط', 'Link')] }
 const collator = new Intl.Collator(lang, { numeric: true, sensitivity: 'base' })
 const day = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const asDate = s => /^\d{4}-\d\d-\d\d$/.test(s ?? '') ? new Date(s + 'T00:00') : null
@@ -201,7 +201,7 @@ export function mountTable(root, p) {
     let lost = 0
     for (const [r, s] of old) { const v = fromText(c, s); if (v === undefined) { if (s && type !== 'check') lost++; delete r.c[c.id] } else r.c[c.id] = v }
     commit()
-    if (lost) toast(T(`قيم لا تناسب النوع الجديد، فحُذفت: ${lost}`, `Values that do not fit the new type were removed: ${lost}`), undoLast())
+    if (lost) toast(T(`حُذفت قيم لا تناسب النوع الجديد، وعددها: ${lost}`, `Values that do not fit the new type were removed: ${lost}`), undoLast())
   }
   function colMenu(c, at) {
     const i = b.cols.indexOf(c), fixed = c.id === 'title', rtl = lang === 'ar'
@@ -210,7 +210,7 @@ export function mountTable(root, p) {
       { icon: Pencil, label: T('غيّر الاسم', 'Rename'), run: () => rename(c, at) },
       { icon: ArrowUp, label: T('رتّب تصاعدياً', 'Sort ascending'), on: b.sort?.col === c.id && b.sort.dir === 1, run: () => { b.sort = { col: c.id, dir: 1 }; commit() } },
       { icon: ArrowDown, label: T('رتّب تنازلياً', 'Sort descending'), on: b.sort?.col === c.id && b.sort.dir === -1, run: () => { b.sort = { col: c.id, dir: -1 }; commit() } },
-      ['select', 'tags', 'check'].includes(c.type) && { icon: Filter, label: T('اعرض قيمة محددة فقط', 'Show one value only'), run: () => menu(at, (c.type === 'check' ? [[true, T('عليه صح', 'Checked')], [false, T('بلا صح', 'Unchecked')]] : c.opts.map(o => [o.id, o.name])).map(([val, label]) => ({ label, run: () => { b.filter = { col: c.id, val }; commit() } }))) },
+      ['select', 'tags', 'check'].includes(c.type) && { icon: Filter, label: T('اعرض قيمة محددة فقط', 'Show one value only'), run: () => menu(at, (c.type === 'check' ? [[true, T('محدد', 'Checked')], [false, T('غير محدد', 'Unchecked')]] : c.opts.map(o => [o.id, o.name])).map(([val, label]) => ({ label, run: () => { b.filter = { col: c.id, val }; commit() } }))) },
       !fixed && { icon: TYPES[c.type][0], label: T('غيّر النوع', 'Change type'), run: () => menu(at, Object.entries(TYPES).map(([t, [ic, label]]) => ({ icon: ic, label, on: t === c.type, run: () => setType(c, t) }))) },
       i > 1 && { icon: rtl ? ArrowRight : ArrowLeft, label: T('انقله إلى اليمين', 'Move left'), run: swap(-1) },
       !fixed && i < b.cols.length - 1 && { icon: rtl ? ArrowLeft : ArrowRight, label: T('انقله إلى اليسار', 'Move right'), run: swap(1) },
@@ -249,11 +249,11 @@ export function mountTable(root, p) {
     tabs.replaceChildren(...Object.entries(VIEWS).map(([v, [i, label]]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(b.view === v), onclick: () => { b.view = v; save(p); main.replaceChildren(); draw() } }, icon(i, 16), label)))
     const f = b.filter && col(b.filter.col), s = b.sort && col(b.sort.col)
     tags.replaceChildren(...[
-      f && h('button.tag', { title: T('أزل التصفية', 'Remove filter'), onclick: () => { b.filter = null; commit() } }, `${f.name}: ${f.type === 'check' ? b.filter.val ? T('عليه صح', 'Checked') : T('بلا صح', 'Unchecked') : opt(f, b.filter.val)?.name ?? ''}`, icon(X, 13)),
+      f && h('button.tag', { title: T('أزل التصفية', 'Remove filter'), onclick: () => { b.filter = null; commit() } }, `${f.name}: ${f.type === 'check' ? b.filter.val ? T('محدد', 'Checked') : T('غير محدد', 'Unchecked') : opt(f, b.filter.val)?.name ?? ''}`, icon(X, 13)),
       s && h('button.tag', { title: T('أزل الترتيب', 'Remove sort'), onclick: () => { b.sort = null; commit() } }, icon(b.sort.dir > 0 ? ArrowUp : ArrowDown, 13), s.name, icon(X, 13)),
     ].filter(Boolean))
     rows = visible()
-    if (!rows.length && quick) tags.append(h('button.tag', { title: T('امسح البحث', 'Clear the search'), onclick: () => { quick = find.value = ''; draw() } }, T('لا نتائج لـ', 'Nothing found for'), ` «${quick}»`, icon(X, 13)))
+    if (!rows.length && quick) tags.append(h('button.tag', { title: T('امسح البحث', 'Clear the search'), onclick: () => { quick = find.value = ''; draw() } }, T('لا نتائج للبحث عن', 'Nothing found for'), ` «${quick}»`, icon(X, 13)))
     ;({ table: drawTable, kanban: drawKanban, calendar: drawCalendar })[b.view]()
     if (peek) drawProps()
   }
@@ -483,7 +483,7 @@ export function mountTable(root, p) {
       })
       for (const d of data) { const r = { id: uid(), c: {} }; cols.forEach((c, k) => { const v = fromText(c, d[k] ?? ''); if (v !== undefined) r.c[c.id] = v; else if (d[k]?.trim() && c.type !== 'check') lost++ }); b.rows.push(r) }
       commit()
-      toast(T(`أُضيفت الصفوف: ${data.length}`, `Rows added: ${data.length}`) + (lost ? T(`، وقيم لم أستطع قراءتها: ${lost}`, `, values that could not be read: ${lost}`) : ''), undoLast())
+      toast(T(`الصفوف المضافة: ${data.length}`, `Rows added: ${data.length}`) + (lost ? T(`، والقيم التي تعذّرت قراءتها: ${lost}`, `, values that could not be read: ${lost}`) : ''), undoLast())
     }
     i.click()
   }

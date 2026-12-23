@@ -354,7 +354,7 @@ sealed class MainWindow : Form
             {
                 toldTray = true;
                 SaveWindow();
-                tray.ShowBalloonTip(5000, T("كشكول", "Kashkool"), T("ما زال يعمل بجانب الساعة ليفتح فوراً. للإغلاق النهائي: زر الفأرة الأيمن على أيقونته.", "Still running near the clock so it opens at once. To quit, right-click its icon."), ToolTipIcon.None);
+                tray.ShowBalloonTip(5000, T("كشكول", "Kashkool"), T("ما زال كشكول يعمل بجانب الساعة ليُفتح فوراً. لإغلاقه نهائياً، اضغط على أيقونته بزر الفأرة الأيمن.", "Still running near the clock so it opens at once. To quit, right-click its icon."), ToolTipIcon.None);
             }
         }
         else

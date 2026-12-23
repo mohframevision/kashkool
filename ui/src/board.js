@@ -9,7 +9,7 @@ const W = { note: 260, image: 320, link: 280, page: 240, col: 300, head: 320, co
 const PLAIN = new Set(['image', 'color', 'video', 'map', 'ink', 'dot']) // these have no background to colour
 const LOOSE = new Set(['col', 'dot', 'ink']) // never inside a column
 const PICS = /^image\/(png|jpe?g|gif|webp|avif|bmp)$/
-const TIPS = { note: T('نص قصير على بطاقة', 'A short text on a card'), link: T('ألصق رابطاً ليظهر باسمه وصورته', 'Paste a link; it shows its name and picture'), todo: T('قائمة تضع عليها علامات صح', 'A list to tick off'), line: T('اضغط، ثم اسحب على اللوحة لترسم السهم', 'Click, then drag on the board to draw the arrow'), board: T('لوحة جديدة داخل هذه اللوحة', 'A new board inside this one'), col: T('يجمع البطاقات تحت بعضها', 'Stacks cards under each other'), talk: T('ملاحظة جانبية عليها التاريخ', 'A side remark with its date'), table: T('جدول بسيط داخل بطاقة', 'A simple table inside a card'), sketch: T('ورقة بيضاء ترسم داخلها', 'A sheet of paper to draw in'), color: T('لون تختاره ومعه رمزه', 'A colour with its code'), doc: T('صفحة للكتابة الطويلة داخل هذه اللوحة', 'A page for longer writing, inside this board'), audio: T('ملف صوت يعمل على اللوحة', 'A sound file that plays on the board'), map: T('مكان على الخريطة باسمه أو رابطه', 'A place on the map, by name or link'), video: T('فيديو من جهازك أو رابط', 'A video from your computer, or a link'), head: T('عنوان كبير فوق مجموعة بطاقات', 'A large heading above a group of cards'), image: T('صورة من جهازك', 'A picture from your computer'), file: T('أي ملف من جهازك', 'Any file from your computer'), ink: T('ارسم فوق اللوحة مباشرة', 'Draw straight on the board') }
+const TIPS = { note: T('نص قصير على بطاقة', 'A short text on a card'), link: T('ألصق رابطاً ليظهر باسمه وصورته', 'Paste a link; it shows its name and picture'), todo: T('قائمة تضع عليها علامات صح', 'A list to tick off'), line: T('اضغط، ثم اسحب على اللوحة لترسم السهم', 'Click, then drag on the board to draw the arrow'), board: T('لوحة جديدة داخل هذه اللوحة', 'A new board inside this one'), col: T('يجمع البطاقات بعضها تحت بعض', 'Stacks cards under each other'), talk: T('ملاحظة جانبية عليها التاريخ', 'A side remark with its date'), table: T('جدول بسيط داخل بطاقة', 'A simple table inside a card'), sketch: T('ورقة بيضاء ترسم داخلها', 'A sheet of paper to draw in'), color: T('لون تختاره ومعه رمزه', 'A colour with its code'), doc: T('صفحة للكتابة الطويلة داخل هذه اللوحة', 'A page for longer writing, inside this board'), audio: T('ملف صوت يعمل على اللوحة', 'A sound file that plays on the board'), map: T('مكان على الخريطة باسمه أو رابطه', 'A place on the map, by name or link'), video: T('فيديو من جهازك أو رابط', 'A video from your computer, or a link'), head: T('عنوان كبير فوق مجموعة بطاقات', 'A large heading above a group of cards'), image: T('صورة من جهازك', 'A picture from your computer'), file: T('أي ملف من جهازك', 'Any file from your computer'), ink: T('ارسم فوق اللوحة مباشرة', 'Draw straight on the board') }
 const CLIP = 'application/x-kashkool'
 const NS = 'http://www.w3.org/2000/svg'
 const isUrl = s => /^https?:\/\/\S+$/i.test(s.trim())
@@ -76,7 +76,7 @@ export function mountBoard(root, p, open) {
   function travel(from, to) {
     stopEdit(); settleNudge()
     if (!from.length) return
-    if (from === undoS && from.at(-1).moved?.stale?.()) return toast(T('تغيّرت البطاقات المنقولة هناك بعد نقلها، فلا يمكن التراجع عن النقل. انقلها من تلك اللوحة بنفسك.', 'The moved cards were changed there, so the move cannot be undone. Move them back from that board yourself.'))
+    if (from === undoS && from.at(-1).moved?.stale?.()) return toast(T('تغيّرت البطاقات في اللوحة الأخرى بعد نقلها إليها، فلا يمكن التراجع عن النقل. أعدها من تلك اللوحة بنفسك.', 'The moved cards were changed there, so the move cannot be undone. Move them back from that board yourself.'))
     const { s, moved } = from.pop()
     to.push({ s: last, moved })
     last = s
@@ -284,7 +284,7 @@ export function mountBoard(root, p, open) {
     return h('div.pg' + (gone ? '.gone' : ''), h('span.pgi' + (q?.tint ? '.tinted.k' + q.tint : ''), icon(pageIcon(q), 22)), h('div', h('b', { dir: 'auto' }, q ? titleOf(q) : T('صفحة محذوفة', 'Deleted page')), h('small', { dir: 'auto' }, sub)))
   }
   const strip = (name, side) => h('div.fn', h('b', { dir: 'auto' }, name), side)
-  const cantPlay = e => e.target.replaceWith(h('p.bad', T('هذه الصيغة لا تعمل هنا. اضغط مرتين لتفتحها ببرنامجها.', 'This format does not play here. Double-click to open it in its own app.')))
+  const cantPlay = e => e.target.replaceWith(h('p.bad', T('تعذّر تشغيل الملف هنا؛ لأن صيغته غير مدعومة. اضغط عليه مرتين لتفتحه في برنامجه.', 'This format does not play here. Double-click to open it in its own app.')))
   const FACES = {
     head: c => h('div.hd.s' + (c.size ?? 2), { dir: 'auto', 'data-ph': T('عنوان', 'Heading') }, c.title ?? ''),
     color: c => {
@@ -581,7 +581,7 @@ export function mountBoard(root, p, open) {
     if (!q) return
     let r
     try { r = await host('map', { q, lang: T('ar', 'en') }) } catch { return noMap() }
-    if (!r) return toast(T('لم أجد هذا المكان. جرّب اسماً أوضح، أو ألصق رابطه من خرائط قوقل.', 'No such place found. Try a fuller name, or paste its Google Maps link.'))
+    if (!r) return toast(T('لم أجد هذا المكان. جرّب اسماً أوضح، أو ألصق رابطه من خرائط غوغل.', 'No such place found. Try a fuller name, or paste its Google Maps link.'))
     board1().addMapCard(r, at)
   }
   function addMapCard(r, at) { selection([add({ t: 'map', ...r, image: ASSETS + r.image }, at).id]); commit() }
@@ -1068,7 +1068,7 @@ export function mountBoard(root, p, open) {
       sel.size > 1 && { icon: Spline, label: T('صِلها بأسهم', 'Connect with arrows'), run: connect },
       { icon: BringToFront, label: T('إلى الأمام', 'Bring to front'), hint: 'Ctrl Shift ↑', run: front },
       { icon: SendToBack, label: T('إلى الخلف', 'Send to back'), hint: 'Ctrl Shift ↓', run: back },
-      { icon: c.lock ? LockOpen : Lock, label: c.lock ? T('افتح القفل', 'Unlock') : T('اقفل مكانها', 'Lock in place'), run: () => { const on = !c.lock; for (const k of picked()) { k.lock = on || undefined; fill(k) } commit() } },
+      { icon: c.lock ? LockOpen : Lock, label: c.lock ? T('افتح القفل', 'Unlock') : T('اقفلها في مكانها', 'Lock in place'), run: () => { const on = !c.lock; for (const k of picked()) { k.lock = on || undefined; fill(k) } commit() } },
       '-', { icon: Trash2, label: T('احذف', 'Delete'), hint: 'Del', danger: true, run: del },
     ])
   })
